@@ -228,6 +228,7 @@ namespace r3d::psp {
 
     options_t opt;
     opt.port = config::sunshine.psp_port;
+    opt.bind_address = config::sunshine.psp_bind;
     opt.pin = config::sunshine.psp_pin;
     opt.max_kbps = config::sunshine.psp_max_kbps;
     opt.log = [](const std::string &s) {

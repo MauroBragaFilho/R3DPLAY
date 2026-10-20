@@ -202,14 +202,19 @@ int main(int argc, char *argv[]) {
   // Adding guard here first as it also performs recovery after crash,
   // otherwise people could theoretically end up without display output.
   // It also should be destroyed before forced shutdown to expedite the cleanup.
-  auto display_device_deinit_guard = display_device::init(platf::appdata() / "display_device.state", config::video);
-  if (!display_device_deinit_guard) {
+  // psp_only (teste isolado do PSP): NÃO inicializa o display_device (ele apagaria/reverteria o display_device.state do serviço instalado)
+  std::unique_ptr<platf::deinit_t> display_device_deinit_guard;
+  if (!config::sunshine.psp_only) {
+    display_device_deinit_guard = display_device::init(platf::appdata() / "display_device.state", config::video);
+  }
+  if (!display_device_deinit_guard && !config::sunshine.psp_only) {
     BOOST_LOG(error) << "Display device session failed to initialize"sv;
   }
 
 #ifdef _WIN32
   // Modify relevant NVIDIA control panel settings if the system has corresponding gpu
-  if (nvprefs_instance.load()) {
+  // psp_only: não toca nas configurações da NVIDIA (o arquivo de desfazer pertence ao serviço instalado)
+  if (!config::sunshine.psp_only && nvprefs_instance.load()) {
     // Restore global settings to the undo file left by improper termination of sunshine.exe
     nvprefs_instance.restore_from_and_delete_undo_file_if_exists();
     // Modify application settings for sunshine.exe
@@ -354,6 +359,17 @@ int main(int argc, char *argv[]) {
 
   if (input::probe_gamepads()) {
     BOOST_LOG(warning) << "No gamepad input is available"sv;
+  }
+
+  if (config::sunshine.psp_only) {
+    // Modo de teste isolado: sem Moonlight (HTTP/RTSP), sem sondagem de encoders/tela virtual, sem tray, sem mDNS/UPnP.
+    BOOST_LOG(info) << "R3D PLAY: modo psp_only (somente o servidor do PSP)"sv;
+    std::thread pspOnlyThread {r3d::psp::start};
+    shutdown_event->view();
+    pspOnlyThread.join();
+    task_pool.stop();
+    task_pool.join();
+    return lifetime::desired_exit_code;
   }
 
   if (video::probe_encoders()) {

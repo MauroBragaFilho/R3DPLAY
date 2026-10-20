@@ -118,3 +118,9 @@ apps que demoram a abrir (o PSP espera até 12 s pela resposta do HELLO).
 `src/psp/protocol.h` (constantes/helpers do protocolo), `psp_server.{h,cpp}` (servidor UDP independente), `jpeg_encoder.{h,cpp}`
 (+ `stb_image_write.h`, domínio público), `test_pattern.{h,cpp}`, `psp.{h,cpp}` (cola com config/log/desligamento),
 `capture_dxgi.{h,cpp}` e `audio_wasapi.{h,cpp}` (só Windows), `adpcm.{h,cpp}`, `pad_mapper.{h,cpp}`, `psp_test_main.cpp`. Pontos de contato com o resto do R3D PLAY: `cmake/compile_definitions/common.cmake`, `src/config.{h,cpp}`, `src/main.cpp`.
+
+## Teste isolado no PSP de verdade
+
+`scripts/psp-teste.ps1` roda o `sunshine.exe` da branch com `psp_only = enabled` (sem Moonlight, NVIDIA, `display_device` nem tela virtual), com configuração e apps
+de teste em `%LOCALAPPDATA%\R3DPLAY-PSP-teste`, sem tocar no serviço instalado. Roteiro completo e o que observar em cada fase: `R3DCORE-PSP/docs/TESTE-NO-APARELHO.md`.
+Opções novas de configuração: `psp_only` (teste isolado) e `psp_bind` (endereço de escuta; `127.0.0.1` para testes locais).

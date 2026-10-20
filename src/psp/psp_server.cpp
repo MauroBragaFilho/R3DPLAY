@@ -39,6 +39,9 @@ namespace r3d::psp {
     session_hook_t session_hook;
     app_list_t app_list;
     app_launch_t app_launch;
+    udp::endpoint last_reject_addr;
+    int last_reject_code = 0;
+    clock_t_::time_point last_reject_time {};
     std::uint32_t audio_pkts = 0;
     std::unique_ptr<client_t> client;
     std::uint32_t seq = 0;
@@ -145,11 +148,18 @@ namespace r3d::psp {
           return;
         }
         if (!client || client->addr != from) {
+          if (last_reject_code && last_reject_addr == from && clock_t_::now() - last_reject_time < std::chrono::seconds(4)) {
+            send(REJECT, {static_cast<std::uint8_t>(last_reject_code)}, from);  // HELLO repetido durante uma tentativa lenta: não reabre o app
+            return;
+          }
           if (h.app_id && app_launch) {  // abre o app pedido (só ids que existem na lista local)
             log("pedido para abrir o app " + std::to_string(h.app_id));
             int code = app_launch(h.app_id);
             if (code != 0) {
               send(REJECT, {static_cast<std::uint8_t>(code)}, from);
+              last_reject_addr = from;
+              last_reject_code = code;
+              last_reject_time = clock_t_::now();
               log("app " + std::to_string(h.app_id) + " recusado (motivo " + std::to_string(code) + ")");
               return;
             }

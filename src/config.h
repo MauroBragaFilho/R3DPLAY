@@ -286,9 +286,11 @@ namespace config {
     bool legacy_ordering;
     bool system_tray;
     bool share_library;
+    bool psp_only;  ///< R3D PLAY: só o servidor do PSP (sem Moonlight, NVIDIA, tela virtual nem display_device); para teste isolado
     bool psp_stream;  ///< R3D PLAY: streaming para o PSP (sistema separado do Moonlight), desligado por padrão
     std::uint16_t psp_port;
     std::string psp_pin;
+    std::string psp_bind;  ///< endereço IPv4 de escuta do PSP (padrão 0.0.0.0; use 127.0.0.1 para testes locais)
     int psp_max_kbps;
     std::vector<prep_cmd_t> prep_cmds;
     std::vector<prep_cmd_t> state_cmds;

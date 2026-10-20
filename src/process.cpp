@@ -238,7 +238,7 @@ namespace proc {
       config::video.headless_mode        // Headless mode
       || launch_session->virtual_display // User requested virtual display
       || _app.virtual_display            // App is configured to use virtual display
-      || !video::allow_encoder_probing() // No active display presents
+      || (!config::sunshine.psp_only && !video::allow_encoder_probing()) // No active display presents (psp_only: sem display_device, não cria tela virtual)
     ) {
       if (vDisplayDriverStatus != VDISPLAY::DRIVER_STATUS::OK) {
         // Try init driver again
@@ -352,7 +352,8 @@ namespace proc {
     // encoder matches the active GPU (which could have changed
     // due to hotplugging, driver crash, primary monitor change,
     // or any number of other factors).
-    if (rtsp_stream::session_count() == 0 && video::probe_encoders()) {
+    // R3D PLAY (psp_only): o PSP não usa os encoders do Moonlight, então não há o que sondar
+    if (!config::sunshine.psp_only && rtsp_stream::session_count() == 0 && video::probe_encoders()) {
       if (config::video.ignore_encoder_probe_failure) {
         BOOST_LOG(warning) << "Encoder probe failed, but continuing due to user configuration.";
       } else {
