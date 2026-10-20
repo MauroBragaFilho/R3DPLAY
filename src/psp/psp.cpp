@@ -13,6 +13,12 @@
 #include "src/logging.h"
 #include "test_pattern.h"
 
+#ifdef _WIN32
+  #include <memory>
+
+  #include "capture_dxgi.h"
+#endif
+
 using namespace std::literals;
 
 namespace r3d::psp {
@@ -31,7 +37,24 @@ namespace r3d::psp {
     };
 
     server_t server {opt};
-    server.set_video_source(test_pattern);  // P1; a captura do desktop (P2) substitui esta fonte
+#ifdef _WIN32
+    // P2: captura do desktop (DXGI + mipmaps na GPU). Se não abrir (sem acesso à tela), cai no quadro de teste.
+    auto cap = std::make_shared<desktop_capture_t>();
+    auto warned = std::make_shared<bool>(false);
+    server.set_video_source([cap, warned](const frame_ctx_t &ctx, std::vector<std::uint8_t> &rgb) {
+      if (!cap->width() && !cap->open()) {
+        if (!*warned) {
+          BOOST_LOG(warning) << "PSP: captura do desktop indisponivel ("sv << cap->error() << "); usando o quadro de teste"sv;
+          *warned = true;
+        }
+        return test_pattern(ctx, rgb);
+      }
+      bool changed = false;
+      return cap->grab(ctx.w, ctx.h, rgb, changed, 8);
+    });
+#else
+    server.set_video_source(test_pattern);
+#endif
     if (!server.open()) {
       return;
     }

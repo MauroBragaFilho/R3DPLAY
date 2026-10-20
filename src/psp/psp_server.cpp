@@ -24,6 +24,7 @@ namespace r3d::psp {
       std::uint32_t frame_id = 0;
       input_t input;
       int rtt = 0, loss = 0, psp_fps = 0;
+      std::uint32_t psp_last_frame = 0;
       clock_t_::time_point last_rx = clock_t_::now();
     };
   }  // namespace
@@ -41,6 +42,8 @@ namespace r3d::psp {
     // contadores de 1 s
     std::uint64_t sent_bytes = 0;
     int sent_frames = 0;
+    double ms_source = 0, ms_encode = 0;
+    int timed = 0;
     clock_t_::time_point t_stat = clock_t_::now();
 
     void log(const std::string &s) const {
@@ -132,6 +135,7 @@ namespace r3d::psp {
           break;
         case STATS:
           if (bn >= 10) {
+            client->psp_last_frame = get32(b);
             client->psp_fps = get16(b + 4);
             client->loss = get16(b + 6);
             client->rtt = get16(b + 8);
@@ -251,8 +255,14 @@ namespace r3d::psp {
         client_t &c = *s.client;
         frame_ctx_t ctx {c.w, c.h, c.fps, c.frame_id, std::chrono::duration<double>(now - s.t0).count(), c.input, c.rtt, c.quality};
         rgb.assign(static_cast<std::size_t>(c.w) * c.h * 3, 0);
+        auto ta = clock_t_::now();
         if (s.source(ctx, rgb)) {
+          auto tb = clock_t_::now();
           auto jpg = encode_jpeg(rgb.data(), c.w, c.h, c.quality);
+          auto tc = clock_t_::now();
+          s.ms_source += std::chrono::duration<double, std::milli>(tb - ta).count();
+          s.ms_encode += std::chrono::duration<double, std::milli>(tc - tb).count();
+          s.timed++;
           double target = c.kbps * 1000.0 / 8 / c.fps;  // bytes por quadro
           if (jpg.size() > target * 1.1) {
             c.quality = std::max(20, c.quality - 4);
@@ -272,15 +282,18 @@ namespace r3d::psp {
       if (now - s.t_stat >= std::chrono::seconds(1)) {
         double dt = std::chrono::duration<double>(now - s.t_stat).count();
         if (s.client) {
-          char line[200];
-          std::snprintf(line, sizeof line, "enviado %4.1f fps %6.0f kbps q=%d | PSP: %d fps, perda %.1f%%, rtt %d ms, botoes 0x%04X", s.sent_frames / dt,
-            s.sent_bytes * 8 / dt / 1000, s.client->quality, s.client->psp_fps, s.client->loss / 10.0, s.client->rtt, s.client->input.buttons);
+          char line[260];
+          std::snprintf(line, sizeof line, "enviado %4.1f fps %6.0f kbps q=%d (fonte %.1f ms, jpeg %.1f ms) #%u | PSP: %d fps, decodificou #%u, perda %.1f%%, rtt %d ms, botoes 0x%04X",
+            s.sent_frames / dt, s.sent_bytes * 8 / dt / 1000, s.client->quality, s.timed ? s.ms_source / s.timed : 0.0, s.timed ? s.ms_encode / s.timed : 0.0,
+            s.client->frame_id, s.client->psp_fps, s.client->psp_last_frame, s.client->loss / 10.0, s.client->rtt, s.client->input.buttons);
           s.log(line);
           std::lock_guard<std::mutex> lk(s.mtx);
           s.st.sent_fps = static_cast<int>(s.sent_frames / dt + 0.5);
           s.st.sent_kbps = static_cast<int>(s.sent_bytes * 8 / dt / 1000);
         }
         s.sent_bytes = 0;
+        s.ms_source = s.ms_encode = 0;
+        s.timed = 0;
         s.sent_frames = 0;
         s.t_stat = now;
       }
