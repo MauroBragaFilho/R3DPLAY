@@ -45,6 +45,9 @@ namespace r3d::psp {
   /// Preenche rgb (w*h*3 bytes) com o quadro. Devolve false para pular o quadro.
   using video_source_t = std::function<bool(const frame_ctx_t &, std::vector<std::uint8_t> &rgb)>;
 
+  /// Entrega o próximo bloco de áudio pronto (488 bytes = L 244 + R 244 em ADPCM). false se não há.
+  using audio_source_t = std::function<bool(std::uint8_t *block)>;
+
   struct status_t {
     bool listening = false;
     bool client_connected = false;
@@ -52,6 +55,7 @@ namespace r3d::psp {
     int w = 0, h = 0, fps = 0, kbps_target = 0;
     int sent_fps = 0, sent_kbps = 0, quality = 0;
     int psp_fps = 0, psp_loss_permille = 0, psp_rtt_ms = 0;
+    bool audio = false;
     std::uint32_t buttons = 0;
   };
 
@@ -61,6 +65,7 @@ namespace r3d::psp {
     ~server_t();
 
     void set_video_source(video_source_t src);
+    void set_audio_source(audio_source_t src);
 
     /// Abre o socket UDP. Devolve false (e loga) se a porta estiver ocupada.
     bool open();

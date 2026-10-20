@@ -21,7 +21,7 @@ namespace r3d::psp {
       int w = 480, h = 272, fps = 30, kbps = 1500, quality = 60;
       bool audio = false;
       std::uint16_t app_id = 0;
-      std::uint32_t frame_id = 0;
+      std::uint32_t frame_id = 0, aseq = 0;
       input_t input;
       int rtt = 0, loss = 0, psp_fps = 0;
       std::uint32_t psp_last_frame = 0;
@@ -34,6 +34,8 @@ namespace r3d::psp {
     boost::asio::io_context io;
     udp::socket sock {io};
     video_source_t source;
+    audio_source_t audio_src;
+    std::uint32_t audio_pkts = 0;
     std::unique_ptr<client_t> client;
     std::uint32_t seq = 0;
     clock_t_::time_point t0 = clock_t_::now();
@@ -106,7 +108,7 @@ namespace r3d::psp {
           client->h = std::clamp(h.h / 16 * 16, 96, 272);
           client->fps = std::clamp<int>(h.fps ? h.fps : 30, 5, 30);
           client->kbps = std::clamp<int>(h.kbps, 300, opt.max_kbps);
-          client->audio = false;  // áudio entra na fase P3
+          client->audio = (h.flags & 1) && audio_src;  // bit0 do HELLO: o PSP quer áudio
           client->app_id = h.app_id;
           log("cliente " + from.address().to_string() + ":" + std::to_string(from.port()) + " " + std::to_string(client->w) + "x" +
               std::to_string(client->h) + "@" + std::to_string(client->fps) + " " + std::to_string(client->kbps) + "kbps app=" +
@@ -189,6 +191,7 @@ namespace r3d::psp {
         st.psp_loss_permille = client->loss;
         st.psp_rtt_ms = client->rtt;
         st.buttons = client->input.buttons;
+        st.audio = client->audio;
       } else {
         st = status_t {};
         st.listening = sock.is_open();
@@ -205,6 +208,10 @@ namespace r3d::psp {
 
   void server_t::set_video_source(video_source_t src) {
     p->source = std::move(src);
+  }
+
+  void server_t::set_audio_source(audio_source_t src) {
+    p->audio_src = std::move(src);
   }
 
   bool server_t::open() {
@@ -246,6 +253,23 @@ namespace r3d::psp {
         idle = false;
         s.on_packet(buf, n, from);
       }
+      {  // áudio: envia os blocos prontos (ou descarta se não há cliente com áudio)
+        std::uint8_t blk[488];
+        for (int i = 0; i < 16 && s.audio_src && s.audio_src(blk); i++) {
+          if (s.client && s.client->audio) {
+            auto ts = static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(clock_t_::now() - s.t0).count());
+            std::vector<std::uint8_t> body;
+            put32(body, s.client->aseq++);
+            put32(body, ts);
+            put16(body, AUDIO_FRAMES);
+            put16(body, 0);
+            body.insert(body.end(), blk, blk + 488);
+            s.send(AUDIO, body, s.client->addr);
+            s.audio_pkts++;
+            idle = false;
+          }
+        }
+      }
       auto now = clock_t_::now();
       if (s.client && now - s.client->last_rx > std::chrono::seconds(5)) {
         s.log("cliente sem sinal, descartado");
@@ -283,15 +307,16 @@ namespace r3d::psp {
         double dt = std::chrono::duration<double>(now - s.t_stat).count();
         if (s.client) {
           char line[260];
-          std::snprintf(line, sizeof line, "enviado %4.1f fps %6.0f kbps q=%d (fonte %.1f ms, jpeg %.1f ms) #%u | PSP: %d fps, decodificou #%u, perda %.1f%%, rtt %d ms, botoes 0x%04X",
+          std::snprintf(line, sizeof line, "enviado %4.1f fps %6.0f kbps q=%d (fonte %.1f ms, jpeg %.1f ms) audio %u pct #%u | PSP: %d fps, decodificou #%u, perda %.1f%%, rtt %d ms, botoes 0x%04X",
             s.sent_frames / dt, s.sent_bytes * 8 / dt / 1000, s.client->quality, s.timed ? s.ms_source / s.timed : 0.0, s.timed ? s.ms_encode / s.timed : 0.0,
-            s.client->frame_id, s.client->psp_fps, s.client->psp_last_frame, s.client->loss / 10.0, s.client->rtt, s.client->input.buttons);
+            s.audio_pkts, s.client->frame_id, s.client->psp_fps, s.client->psp_last_frame, s.client->loss / 10.0, s.client->rtt, s.client->input.buttons);
           s.log(line);
           std::lock_guard<std::mutex> lk(s.mtx);
           s.st.sent_fps = static_cast<int>(s.sent_frames / dt + 0.5);
           s.st.sent_kbps = static_cast<int>(s.sent_bytes * 8 / dt / 1000);
         }
         s.sent_bytes = 0;
+        s.audio_pkts = 0;
         s.ms_source = s.ms_encode = 0;
         s.timed = 0;
         s.sent_frames = 0;

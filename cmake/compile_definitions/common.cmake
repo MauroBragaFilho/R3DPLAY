@@ -82,6 +82,8 @@ set(SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/nvhttp.cpp"
         "${CMAKE_SOURCE_DIR}/src/r3d_stats.cpp"
         "${CMAKE_SOURCE_DIR}/src/r3d_stats.h"
+        "${CMAKE_SOURCE_DIR}/src/psp/adpcm.cpp"
+        "${CMAKE_SOURCE_DIR}/src/psp/adpcm.h"
         "${CMAKE_SOURCE_DIR}/src/psp/jpeg_encoder.cpp"
         "${CMAKE_SOURCE_DIR}/src/psp/jpeg_encoder.h"
         "${CMAKE_SOURCE_DIR}/src/psp/protocol.h"

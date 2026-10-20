@@ -56,6 +56,8 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/windows/display.h"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/display_base.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/display_vram.cpp"
+        "${CMAKE_SOURCE_DIR}/src/psp/audio_wasapi.cpp"
+        "${CMAKE_SOURCE_DIR}/src/psp/audio_wasapi.h"
         "${CMAKE_SOURCE_DIR}/src/psp/capture_dxgi.cpp"
         "${CMAKE_SOURCE_DIR}/src/psp/capture_dxgi.h"
         "${CMAKE_SOURCE_DIR}/src/platform/windows/display_ram.cpp"

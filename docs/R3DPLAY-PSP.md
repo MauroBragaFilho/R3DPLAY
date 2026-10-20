@@ -4,13 +4,13 @@ Streaming do PC para o **PSP** (Wi-Fi 802.11b, tela 480x272). É um sistema **se
 outro código (`src/psp/`), desligado por padrão. Não altera `nvhttp`, `rtsp`, `stream` nem `video`.
 Protocolo e cliente: repositório `R3DCORE-PSP` (`docs/streaming-protocol.md`, `docs/integracao-r3dplay.md`).
 
-## Estado (fases P1 e P2)
+## Estado (fases P1 a P3)
 
 | fase | estado |
 |---|---|
 | P1 servidor UDP (HELLO/ACCEPT/REJECT/PING/STATS/BYE, entrada, lista de apps vazia) + quadro de teste JPEG | **feito**; testado com o cliente do PSP no PPSSPP |
 | P2 captura do desktop + redução + JPEG | **feito**; testado isolado e com o PSP no PPSSPP (só números, sem gravar a imagem) |
-| P3 áudio ADPCM (tap do WASAPI) | pendente |
+| P3 áudio do sistema → ADPCM 24 kHz | **feito**; ADPCM idêntico ao Python byte a byte; PSP no PPSSPP decodifica (medidor de nível) |
 | P4 entrada → controle virtual | pendente |
 | P5 lista de apps real + abrir/fechar app | pendente |
 | P6 aba PSP na janela, `/r3d/stats`, regra de firewall no instalador | pendente |
@@ -34,7 +34,8 @@ O servidor não depende do Sunshine, então é compilado e testado isolado (não
 ```bash
 # MSYS2 UCRT64, na raiz do repositório
 g++ -std=c++20 -O2 -static -Isrc/psp src/psp/psp_server.cpp src/psp/jpeg_encoder.cpp src/psp/test_pattern.cpp \
-    src/psp/capture_dxgi.cpp src/psp/psp_test_main.cpp -o build/psp_test/r3d_psp_test.exe -lws2_32 -lmswsock -ld3d11 -ldxgi -luuid
+    src/psp/capture_dxgi.cpp src/psp/adpcm.cpp src/psp/audio_wasapi.cpp src/psp/psp_test_main.cpp \
+    -o build/psp_test/r3d_psp_test.exe -lws2_32 -lmswsock -ld3d11 -ldxgi -luuid -lole32
 build/psp_test/r3d_psp_test.exe --bind 127.0.0.1 --seconds 60   # --source desktop para capturar a tela      # use 0.0.0.0 para o PSP de verdade (aciona o aviso do firewall)
 ```
 
@@ -57,8 +58,21 @@ muito detalhadas; não captura a tela segura do UAC (volta a capturar sozinha de
 
 Teste: `r3d_psp_test.exe --bench 150` (só números) ou `--source desktop --bind 127.0.0.1` (com o PSP/PPSSPP).
 
+## Áudio (P3)
+
+`audio_wasapi.{h,cpp}`: **WASAPI loopback próprio** do dispositivo de saída padrão (não pendura no `audio.cpp` do Moonlight, para o PSP
+continuar independente e funcionar sem sessão Moonlight). Converte float/PCM 16/24/32 → estéreo 24 kHz (interpolação linear) →
+**IMA-ADPCM 4 bits** em blocos de 20 ms (`adpcm.{h,cpp}`, 488 bytes por bloco, ~195 kbps). O loopback não entrega nada com o sistema mudo,
+então a thread tem relógio próprio de 20 ms (preenche silêncio e descarta acúmulo >200 ms). O servidor só envia áudio se o PSP pediu
+(bit0 do HELLO) e se há fonte.
+
+Verificado: `--adpcm-vector` (bloco do C++ = bloco do `tools/stream_server.py`, byte a byte; SNR de ida e volta 22,7 dB numa senoide);
+`--bench-audio 5` (loopback 48000 Hz, 2 canais, float32; ~50 blocos/s; só números); `scripts/test-audio.sh` no repositório do PSP
+(tom de teste: ~50 pacotes/s enviados e o medidor de nível do HUD do PSP acende só nos trechos com som).
+Não verificado: qualidade/latência de áudio no PSP real, troca do dispositivo de saída padrão durante a transmissão, ganho (sem controle de volume).
+
 ## Arquivos
 
 `src/psp/protocol.h` (constantes/helpers do protocolo), `psp_server.{h,cpp}` (servidor UDP independente), `jpeg_encoder.{h,cpp}`
 (+ `stb_image_write.h`, domínio público), `test_pattern.{h,cpp}`, `psp.{h,cpp}` (cola com config/log/desligamento),
-`capture_dxgi.{h,cpp}` (só Windows), `psp_test_main.cpp`. Pontos de contato com o resto do R3D PLAY: `cmake/compile_definitions/common.cmake`, `src/config.{h,cpp}`, `src/main.cpp`.
+`capture_dxgi.{h,cpp}` e `audio_wasapi.{h,cpp}` (só Windows), `adpcm.{h,cpp}`, `psp_test_main.cpp`. Pontos de contato com o resto do R3D PLAY: `cmake/compile_definitions/common.cmake`, `src/config.{h,cpp}`, `src/main.cpp`.

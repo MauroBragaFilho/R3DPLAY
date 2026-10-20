@@ -16,6 +16,7 @@
 #ifdef _WIN32
   #include <memory>
 
+  #include "audio_wasapi.h"
   #include "capture_dxgi.h"
 #endif
 
@@ -52,6 +53,16 @@ namespace r3d::psp {
       bool changed = false;
       return cap->grab(ctx.w, ctx.h, rgb, changed, 8);
     });
+    // P3: áudio do sistema (WASAPI loopback -> 24 kHz estéreo -> ADPCM). Sem dispositivo, o PSP recebe só vídeo.
+    auto audio = std::make_shared<audio_capture_t>();
+    if (audio->start()) {
+      BOOST_LOG(info) << "PSP: audio do sistema: "sv << audio->format_text();
+      server.set_audio_source([audio](std::uint8_t *blk) {
+        return audio->pop_block(blk);
+      });
+    } else {
+      BOOST_LOG(warning) << "PSP: audio do sistema indisponivel ("sv << audio->error() << "); transmitindo so video"sv;
+    }
 #else
     server.set_video_source(test_pattern);
 #endif
