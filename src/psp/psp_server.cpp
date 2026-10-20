@@ -37,6 +37,8 @@ namespace r3d::psp {
     audio_source_t audio_src;
     input_sink_t input_sink;
     session_hook_t session_hook;
+    app_list_t app_list;
+    app_launch_t app_launch;
     std::uint32_t audio_pkts = 0;
     std::unique_ptr<client_t> client;
     std::uint32_t seq = 0;
@@ -75,6 +77,34 @@ namespace r3d::psp {
       }
     }
 
+    void send_applist(const udp::endpoint &to) {
+      std::vector<app_entry_t> apps;
+      if (app_list) {
+        apps = app_list();
+      }
+      std::vector<std::vector<std::uint8_t>> pages(1);
+      std::vector<int> counts(1, 0);
+      for (const auto &a : apps) {
+        std::string name = a.name.substr(0, 48);
+        std::vector<std::uint8_t> ent;
+        put32(ent, a.id);
+        ent.push_back(0);
+        ent.push_back(static_cast<std::uint8_t>(name.size()));
+        ent.insert(ent.end(), name.begin(), name.end());
+        if (pages.back().size() + ent.size() > 1000 || counts.back() >= 250) {
+          pages.emplace_back();
+          counts.push_back(0);
+        }
+        pages.back().insert(pages.back().end(), ent.begin(), ent.end());
+        counts.back()++;
+      }
+      for (std::size_t i = 0; i < pages.size(); i++) {
+        std::vector<std::uint8_t> body {static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(pages.size()), static_cast<std::uint8_t>(counts[i])};
+        body.insert(body.end(), pages[i].begin(), pages[i].end());
+        send(APPLIST, body, to);
+      }
+    }
+
     bool pin_ok(const hello_t &h) const {
       if (opt.pin == "0000" || opt.pin.size() != 4) {
         return true;
@@ -96,9 +126,8 @@ namespace r3d::psp {
       std::size_t bn = n - 8;
 
       if (t == APPS) {
-        // P1: lista vazia (a lista real do R3D PLAY entra na fase P5)
-        std::vector<std::uint8_t> body {0, 1, 0};
-        send(APPLIST, body, from);
+        log("lista de apps pedida por " + from.address().to_string());
+        send_applist(from);
         return;
       }
       if (t == HELLO) {
@@ -116,6 +145,15 @@ namespace r3d::psp {
           return;
         }
         if (!client || client->addr != from) {
+          if (h.app_id && app_launch) {  // abre o app pedido (só ids que existem na lista local)
+            log("pedido para abrir o app " + std::to_string(h.app_id));
+            int code = app_launch(h.app_id);
+            if (code != 0) {
+              send(REJECT, {static_cast<std::uint8_t>(code)}, from);
+              log("app " + std::to_string(h.app_id) + " recusado (motivo " + std::to_string(code) + ")");
+              return;
+            }
+          }
           end_client();
           client = std::make_unique<client_t>();
           client->addr = from;
@@ -241,6 +279,11 @@ namespace r3d::psp {
 
   void server_t::set_session_hook(session_hook_t hook) {
     p->session_hook = std::move(hook);
+  }
+
+  void server_t::set_app_provider(app_list_t list, app_launch_t launch) {
+    p->app_list = std::move(list);
+    p->app_launch = std::move(launch);
   }
 
   bool server_t::open() {

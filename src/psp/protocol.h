@@ -86,12 +86,12 @@ namespace r3d::psp {
     std::uint8_t fps, flags;
     std::uint16_t kbps;
     std::uint8_t pin[4];
-    std::uint16_t app_id;
+    std::uint32_t app_id;
   };
 
-  /// Lê o corpo de um HELLO (14 bytes após o cabeçalho). Devolve false se curto demais.
+  /// Lê o corpo de um HELLO (16 bytes após o cabeçalho). Devolve false se curto demais.
   inline bool parse_hello(const std::uint8_t *body, std::size_t n, hello_t &h) {
-    if (n < 14) {
+    if (n < 16) {
       return false;
     }
     h.w = get16(body);
@@ -100,7 +100,7 @@ namespace r3d::psp {
     h.flags = body[5];
     h.kbps = get16(body + 6);
     std::memcpy(h.pin, body + 8, 4);
-    h.app_id = get16(body + 12);
+    h.app_id = get32(body + 12);
     return true;
   }
 }  // namespace r3d::psp

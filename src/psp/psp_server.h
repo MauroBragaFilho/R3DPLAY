@@ -53,6 +53,15 @@ namespace r3d::psp {
   /// true quando um cliente passa a ser atendido, false quando sai (BYE/sem sinal/encerramento).
   using session_hook_t = std::function<void(bool started)>;
 
+  /// App/jogo do PC oferecido ao PSP. `id` é estável (no R3D PLAY: o id numérico do app).
+  struct app_entry_t {
+    std::uint32_t id = 0;
+    std::string name;
+  };
+  using app_list_t = std::function<std::vector<app_entry_t>()>;
+  /// Inicia o app `id` no PC. 0 = ok; senão o motivo do REJECT (3 = outro app em execução, 4 = desconhecido, 5 = falhou).
+  using app_launch_t = std::function<int(std::uint32_t id)>;
+
   struct status_t {
     bool listening = false;
     bool client_connected = false;
@@ -73,6 +82,7 @@ namespace r3d::psp {
     void set_audio_source(audio_source_t src);
     void set_input_sink(input_sink_t sink);
     void set_session_hook(session_hook_t hook);
+    void set_app_provider(app_list_t list, app_launch_t launch);
 
     /// Abre o socket UDP. Devolve false (e loga) se a porta estiver ocupada.
     bool open();

@@ -10,12 +10,15 @@
 #include "pad_mapper.h"
 #include "psp_server.h"
 #include "src/platform/common.h"
+#include "src/process.h"
 #include "src/config.h"
 #include "src/globals.h"
 #include "src/logging.h"
 #include "test_pattern.h"
 
 #ifdef _WIN32
+  #include <windows.h>
+
   #include <memory>
 
   #include "audio_wasapi.h"
@@ -125,6 +128,96 @@ namespace r3d::psp {
         }
       }
     };
+    /**
+     * Apps/jogos do PC: usa a MESMA lista e o MESMO caminho de execução do Moonlight (proc::proc). O id enviado ao PSP é o `id`
+     * numérico do app no R3D PLAY (estável mesmo se a lista for editada). O PSP nunca manda comandos, só o id; ao fim da sessão
+     * só é fechado o app que o próprio PSP abriu.
+     */
+    struct app_bridge_t {
+      bool started_by_psp = false;
+
+      std::vector<app_entry_t> list() {
+        std::vector<app_entry_t> out;
+        for (const auto &a : proc::proc.get_apps()) {
+          if (a.uuid == REMOTE_INPUT_UUID || a.uuid == TERMINATE_APP_UUID || a.uuid == VIRTUAL_DISPLAY_UUID) {
+            continue;  // entradas técnicas do Moonlight
+          }
+          std::uint32_t id = 0;
+          try {
+            id = static_cast<std::uint32_t>(std::stoul(a.id));
+          } catch (...) {
+            continue;
+          }
+          if (id) {
+            out.push_back({id, a.name});
+          }
+        }
+        return out;
+      }
+
+      int launch(std::uint32_t id) {
+        const proc::ctx_t *found = nullptr;
+        for (const auto &a : proc::proc.get_apps()) {
+          if (a.uuid == REMOTE_INPUT_UUID || a.uuid == TERMINATE_APP_UUID || a.uuid == VIRTUAL_DISPLAY_UUID) {
+            continue;
+          }
+          try {
+            if (static_cast<std::uint32_t>(std::stoul(a.id)) == id) {
+              found = &a;
+              break;
+            }
+          } catch (...) {}
+        }
+        if (!found) {
+          return 4;  // app desconhecido
+        }
+        int running = proc::proc.running();
+        if (running == static_cast<int>(id)) {
+          BOOST_LOG(info) << "PSP: app ["sv << found->name << "] ja esta em execucao; so transmitindo"sv;
+          return 0;  // não é nosso: não será fechado ao sair
+        }
+        if (running != 0 && running != proc::input_only_app_id) {
+          BOOST_LOG(warning) << "PSP: outro app esta em execucao ("sv << running << "); recusando ["sv << found->name << "]"sv;
+          return 3;
+        }
+        // Sessão de lançamento sintética (sem RTSP/criptografia): só o necessário para o proc_t::execute
+        auto ls = std::make_shared<rtsp_stream::launch_session_t>();
+        static std::uint32_t counter = 0x50530000;
+        ls->id = ++counter;
+        ls->host_audio = true;  // o som continua tocando no PC (o PSP capta por loopback)
+        ls->device_name = "PSP";
+        ls->unique_id = "00000000-5053-5000-8000-000000000001";
+        ls->surround_info = 196610;  // estéreo
+        ls->scale_factor = 100;
+        ls->fps = 60000;
+        ls->width = 1920;
+        ls->height = 1080;
+  #ifdef _WIN32
+        if (int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN); w > 0 && h > 0) {
+          ls->width = w;
+          ls->height = h;
+        }
+  #endif
+        BOOST_LOG(info) << "PSP: abrindo o app ["sv << found->name << "] (id "sv << id << ")"sv;
+        int err = proc::proc.execute(*found, ls);
+        if (err) {
+          BOOST_LOG(error) << "PSP: falha ao iniciar o app ["sv << found->name << "] (erro "sv << err << ")"sv;
+          return 5;
+        }
+        started_by_psp = true;
+        return 0;
+      }
+
+      void session_ended() {
+        if (started_by_psp) {
+          started_by_psp = false;
+          BOOST_LOG(info) << "PSP: sessao encerrada; fechando o app aberto pelo PSP"sv;
+          std::thread([] {
+            proc::proc.terminate();  // pode levar alguns segundos (exit-timeout do app): fora da thread do servidor
+          }).detach();
+        }
+      }
+    };
   }  // namespace
 
   void start() {
@@ -176,11 +269,21 @@ namespace r3d::psp {
 
     // P4: botões do PSP -> controle virtual / mouse (camada de entrada do R3D PLAY)
     auto bridge = std::make_shared<input_bridge_t>();
-    server.set_session_hook([bridge](bool started) {
+    auto apps = std::make_shared<app_bridge_t>();
+    server.set_app_provider(
+      [apps]() {
+        return apps->list();
+      },
+      [apps](std::uint32_t id) {
+        return apps->launch(id);
+      }
+    );
+    server.set_session_hook([bridge, apps](bool started) {
       if (started) {
         bridge->start();
       } else {
         bridge->stop();
+        apps->session_ended();
       }
     });
     server.set_input_sink([bridge](const input_t &in) {

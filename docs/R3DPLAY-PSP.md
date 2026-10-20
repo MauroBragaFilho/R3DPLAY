@@ -4,7 +4,7 @@ Streaming do PC para o **PSP** (Wi-Fi 802.11b, tela 480x272). É um sistema **se
 outro código (`src/psp/`), desligado por padrão. Não altera `nvhttp`, `rtsp`, `stream` nem `video`.
 Protocolo e cliente: repositório `R3DCORE-PSP` (`docs/streaming-protocol.md`, `docs/integracao-r3dplay.md`).
 
-## Estado (fases P1 a P4)
+## Estado (fases P1 a P5)
 
 | fase | estado |
 |---|---|
@@ -12,7 +12,7 @@ Protocolo e cliente: repositório `R3DCORE-PSP` (`docs/streaming-protocol.md`, `
 | P2 captura do desktop + redução + JPEG | **feito**; testado isolado e com o PSP no PPSSPP (só números, sem gravar a imagem) |
 | P3 áudio do sistema → ADPCM 24 kHz | **feito**; ADPCM idêntico ao Python byte a byte; PSP no PPSSPP decodifica (medidor de nível) |
 | P4 entrada → controle virtual / mouse | **feito** (mapeamento testado; injeção real no Windows ainda não testada) |
-| P5 lista de apps real + abrir/fechar app | pendente |
+| P5 lista de apps real + abrir/fechar app | **feito**; protocolo e fluxo testados isolados no PPSSPP; a execução real (`proc::proc.execute`) só compila, ainda não rodou |
 | P6 aba PSP na janela, `/r3d/stats`, regra de firewall no instalador | pendente |
 | P7 captura compartilhada com o Moonlight | pendente |
 
@@ -94,6 +94,24 @@ Verificado: `r3d_psp_test --pad-selftest` (15 cenários: mapeamento, zona morta,
 e o PSP no PPSSPP apertando botões reais (`--log-pad` mostra os campos Xbox: Cruz→0x1000, L+↑→0x0101, Select+L+R+↑→LT/RT/analógico direito,
 toque em Select→BACK, Select+Start→modo mouse, Cruz→clique). **Não testado:** a injeção real no Windows (precisa do serviço com
 `psp_stream = enabled` e do driver ViGEm; compila, mas nunca rodou aqui) e o analógico real do PSP (o teste usou só botões).
+
+## Apps/jogos (P5)
+
+A lista que o PSP vê é a **mesma do Moonlight** (`proc::proc.get_apps()`), sem as entradas técnicas (Remote Input, Terminate, Virtual Display).
+O id enviado é o **`id` numérico do app no R3D PLAY** (32 bits; estável se a lista for editada). Ao receber um HELLO com `app_id` > 0,
+o servidor inicia o app pelo mesmo caminho do Moonlight (`proc::proc.execute`) com uma sessão de lançamento sintética (sem RTSP nem
+criptografia; resolução = a da tela principal, para não alterar a tela; o som continua no PC). O PSP **nunca envia comandos**, só o id.
+
+- App já em execução com o mesmo id (ex.: aberto pelo Moonlight): só transmite e **não** o fecha ao sair.
+- Outro app em execução: `REJECT 3` ("outro app está em execução no PC").  Id desconhecido: `REJECT 4`.  Falha ao iniciar: `REJECT 5`.
+- Ao fim da sessão (BYE, sem sinal por 5 s ou Select+Start), **só o app aberto pelo PSP** é fechado (`proc::proc.terminate()` fora da thread do servidor).
+- Apps configurados com "tela virtual" criam a tela virtual como no Moonlight; a captura do PSP acompanha a nova tela principal
+  (a duplicação reabre sozinha quando a tela muda).
+
+Verificado (PPSSPP + servidor de teste em C++ com apps falsos): lista com acentos e ids de 32 bits (inclusive > 2^31), recusa "ocupado"
+mostrada no PSP, abertura do app pedido e "fechamento" ao sair (`scripts/test-apps-launch.sh` no repositório do PSP).
+**Não testado:** `proc::proc.execute/terminate` de verdade (precisa do serviço rodando), tela virtual + captura DXGI trocando de saída,
+apps que demoram a abrir (o PSP espera até 12 s pela resposta do HELLO).
 
 ## Arquivos
 

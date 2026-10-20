@@ -227,15 +227,37 @@ int main(int argc, char **argv) {
   }
 #endif
   r3d::psp::server_t srv(opt);
+  {
+    // apps de teste (ids de 32 bits como os do R3D PLAY). 4000000001 = "ocupado" para testar a recusa no PSP.
+    static std::uint32_t running = 0;
+    srv.set_app_provider(
+      [] {
+        return std::vector<r3d::psp::app_entry_t> {{1001, "Área de trabalho"}, {1002, "Jogo de Teste Um"}, {1003, "Jogo de Teste Dois"}, {4000000001u, "App ocupado (teste)"}, {2000000003u, "Jogo com id grande"}};
+      },
+      [](std::uint32_t id) {
+        if (id == 4000000001u) {
+          std::cout << "TESTE: app " << id << " -> ocupado (3)" << std::endl;
+          return 3;
+        }
+        if (id != 1001 && id != 1002 && id != 1003 && id != 2000000003u) {
+          return 4;
+        }
+        std::cout << "TESTE: abrindo app " << id << std::endl;
+        running = id;
+        return 0;
+      });
+    srv.set_session_hook([](bool started) {
+      if (!started && running) {
+        std::cout << "TESTE: sessao terminou -> fechando app " << running << std::endl;
+        running = 0;
+      }
+    });
+  }
   if (log_pad) {
     // mostra o estado de controle que o R3D PLAY aplicaria (so na mudanca)
     static r3d::psp::pad_mapper_t mapper;
     static std::uint64_t last_key = ~0ull;
-    srv.set_session_hook([](bool started) {
-      if (started) {
-        mapper.reset();
-      }
-    });
+    // (o hook de sessao acima ja trata o fim; o mapper e reiniciado no primeiro input de cada sessao)
     srv.set_input_sink([](const r3d::psp::input_t &in) {
       auto o = mapper.update(in, std::chrono::steady_clock::now());
       std::uint64_t key = (std::uint64_t(o.flags) << 32) ^ (std::uint64_t(o.lt) << 24) ^ (std::uint64_t(o.rt) << 16) ^ std::uint64_t(std::uint16_t(o.lsx) * 31u + std::uint16_t(o.lsy)) ^ (std::uint64_t(o.mouse_buttons) << 8) ^ (o.mouse_mode ? 1ull << 60 : 0);
