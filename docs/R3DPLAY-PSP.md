@@ -4,7 +4,7 @@ Streaming do PC para o **PSP** (Wi-Fi 802.11b, tela 480x272). É um sistema **se
 outro código (`src/psp/`), desligado por padrão. Não altera `nvhttp`, `rtsp`, `stream` nem `video`.
 Protocolo e cliente: repositório `R3DCORE-PSP` (`docs/streaming-protocol.md`, `docs/integracao-r3dplay.md`).
 
-## Estado (fases P1 a P5)
+## Estado (fases P1 a P6)
 
 | fase | estado |
 |---|---|
@@ -13,7 +13,7 @@ Protocolo e cliente: repositório `R3DCORE-PSP` (`docs/streaming-protocol.md`, `
 | P3 áudio do sistema → ADPCM 24 kHz | **feito**; ADPCM idêntico ao Python byte a byte; PSP no PPSSPP decodifica (medidor de nível) |
 | P4 entrada → controle virtual / mouse | **feito** (mapeamento testado; injeção real no Windows ainda não testada) |
 | P5 lista de apps real + abrir/fechar app | **feito**; protocolo e fluxo testados isolados no PPSSPP; a execução real (`proc::proc.execute`) só compila, ainda não rodou |
-| P6 aba PSP na janela, `/r3d/stats`, regra de firewall no instalador | pendente |
+| P6 aba PSP na janela, `/r3d/stats`, regra de firewall no instalador | **feito** (aba testada em pré-visualização com ponte simulada e 561 testes do painel; ainda não abri a janela real) |
 | P7 captura compartilhada com o Moonlight | pendente |
 
 ## Configuração (`sunshine.conf`)
@@ -118,6 +118,20 @@ apps que demoram a abrir (o PSP espera até 12 s pela resposta do HELLO).
 `src/psp/protocol.h` (constantes/helpers do protocolo), `psp_server.{h,cpp}` (servidor UDP independente), `jpeg_encoder.{h,cpp}`
 (+ `stb_image_write.h`, domínio público), `test_pattern.{h,cpp}`, `psp.{h,cpp}` (cola com config/log/desligamento),
 `capture_dxgi.{h,cpp}` e `audio_wasapi.{h,cpp}` (só Windows), `adpcm.{h,cpp}`, `pad_mapper.{h,cpp}`, `psp_test_main.cpp`. Pontos de contato com o resto do R3D PLAY: `cmake/compile_definitions/common.cmake`, `src/config.{h,cpp}`, `src/main.cpp`.
+
+## Aba PSP, estado ao vivo e firewall (P6)
+
+- **Janela R3D PLAY › aba PSP** (`ui/js/views/psp.js`, lógica pura em `ui/js/lib/psp.js`, 9 testes em `dev/tests/psp-model.test.mjs`): liga/desliga
+  (`psp_stream`), porta (`psp_port`, recusa a faixa do Moonlight), PIN (`psp_pin`), limite de qualidade (`psp_max_kbps`), "Salvar" e "Salvar e reiniciar"
+  (as chaves só valem após reiniciar), os IPs do PC para digitar no PSP e o **estado ao vivo** (aguardando, conectado, fps/kbps/perda/atraso/áudio).
+  As chaves `psp_*` não aparecem na aba Configurações (passam intactas por ela). Pré-visualização sem servidor: `dev/psp-preview.html`
+  (servir `tools/ApolloConfig` com `python -m http.server` e abrir `#off|#pending|#wait|#live|#warn`).
+- **`GET /r3d/stats`** ganhou o campo `psp` (`enabled, listening, port, connected, client, w, h, fps, sent_fps, sent_kbps, target_kbps, psp_fps,
+  loss_permille, rtt_ms, audio, buttons`); **nunca** inclui o PIN. Mesma regra de `share_library` (403 se desligado).
+- **Firewall:** `add-firewall-rule.bat`/`delete-firewall-rule.bat` (rodados pelo instalador NSIS) criam/removem a regra **"R3D PLAY PSP"** (entrada, UDP 48100,
+  só rede privada, para o `sunshine.exe`). Observação: a regra geral "Apollo" já libera o UDP do `sunshine.exe` em qualquer porta, então a nova é uma
+  restrição documentada para a porta padrão, não uma abertura nova; se mudar `psp_port`, a regra geral continua valendo.
+- **Não testado:** a aba dentro da janela real (WebView2) e o `psp` no `/r3d/stats` do serviço rodando (só compila); o instalador não foi gerado.
 
 ## Teste isolado no PSP de verdade
 

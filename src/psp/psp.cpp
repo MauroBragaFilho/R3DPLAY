@@ -5,6 +5,7 @@
 #include "psp.h"
 
 #include <atomic>
+#include <mutex>
 #include <thread>
 
 #include "pad_mapper.h"
@@ -29,6 +30,10 @@ using namespace std::literals;
 
 namespace r3d::psp {
   namespace {
+    // servidor em execução (para status_json); protegido por mutex porque o /r3d/stats roda em outra thread
+    std::mutex g_srv_mtx;
+    server_t *g_srv = nullptr;
+
     /**
      * Ponte de entrada: aplica o que o PSP envia na camada de entrada virtual do R3D PLAY (a mesma do Moonlight:
      * ViGEm via platf::gamepad_update; mouse via platf::move_mouse). Usa o último slot de controle para não colidir
@@ -291,6 +296,10 @@ namespace r3d::psp {
       bridge->apply(in);
     });
 
+    {
+      std::lock_guard<std::mutex> lk(g_srv_mtx);
+      g_srv = &server;
+    }
     std::atomic<bool> stop {false};
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);
     std::thread waiter {[&]() {
@@ -298,6 +307,40 @@ namespace r3d::psp {
       stop = true;
     }};
     server.run(stop);
+    {
+      std::lock_guard<std::mutex> lk(g_srv_mtx);
+      g_srv = nullptr;
+    }
     waiter.join();
+  }
+
+  nlohmann::json status_json() {
+    nlohmann::json j = {
+      {"enabled", config::sunshine.psp_stream},
+      {"listening", false},
+      {"port", config::sunshine.psp_port},
+      {"connected", false},
+    };
+    std::lock_guard<std::mutex> lk(g_srv_mtx);
+    if (g_srv) {
+      auto st = g_srv->status();
+      j["listening"] = st.listening;
+      j["connected"] = st.client_connected;
+      if (st.client_connected) {
+        j["client"] = st.client_addr;
+        j["w"] = st.w;
+        j["h"] = st.h;
+        j["fps"] = st.fps;
+        j["sent_fps"] = st.sent_fps;
+        j["sent_kbps"] = st.sent_kbps;
+        j["target_kbps"] = st.kbps_target;
+        j["psp_fps"] = st.psp_fps;
+        j["loss_permille"] = st.psp_loss_permille;
+        j["rtt_ms"] = st.psp_rtt_ms;
+        j["audio"] = st.audio;
+        j["buttons"] = st.buttons;
+      }
+    }
+    return j;
   }
 }  // namespace r3d::psp

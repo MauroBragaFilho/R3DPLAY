@@ -32,6 +32,7 @@
 #include "r3d_stats.h"
 #include "platform/common.h"
 #include "process.h"
+#include "psp/psp.h"
 #include "rtsp.h"
 #include "stream.h"
 #include "system_tray.h"
@@ -943,7 +944,9 @@ namespace nvhttp {
     SimpleWeb::CaseInsensitiveMultimap headers;
     headers.emplace("Content-Type", "application/json; charset=utf-8");
     headers.emplace("Cache-Control", "no-store");
-    response->write(SimpleWeb::StatusCode::success_ok, r3d_stats::snapshot().dump(), headers);
+    auto stats = r3d_stats::snapshot();
+    stats["psp"] = r3d::psp::status_json();  // R3D PLAY: estado da transmissão para o PSP (sem o PIN)
+    response->write(SimpleWeb::StatusCode::success_ok, stats.dump(), headers);
   }
 
   template<class T>

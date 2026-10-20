@@ -1,0 +1,24 @@
+/* Aba PSP: cartões, estado ao vivo e passos de conexão. Usa as variáveis e componentes do painel (style.css / components.css). */
+.psp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; align-items: start; }
+.psp-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.psp-card .card-head .ms { color: var(--cyan); }
+.psp-card .card-head .badge { margin-left: auto; }
+.psp-state-title { display: block; font-size: 18px; color: var(--white); margin-bottom: 4px; }
+.psp-state-detail { margin: 0 0 12px; line-height: 1.55; color: var(--text); }
+.psp-status[data-level="live"] { box-shadow: inset 3px 0 0 var(--accent); }
+.psp-status[data-level="wait"] { box-shadow: inset 3px 0 0 var(--ok); }
+.psp-status[data-level="warn"] { box-shadow: inset 3px 0 0 var(--warn); }
+.psp-status[data-level="pending"] { box-shadow: inset 3px 0 0 var(--warn); }
+.psp-metrics { display: grid; gap: 6px; margin-top: 4px; }
+.psp-kv { display: flex; gap: 12px; justify-content: space-between; padding: 6px 10px; background: var(--input); clip-path: var(--clip); }
+.psp-k { color: var(--dim); font: 11px var(--mono); text-transform: uppercase; letter-spacing: 1px; }
+.psp-v { color: var(--white); font: 13px var(--mono); text-align: right; overflow-wrap: anywhere; }
+.psp-switch-row { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+.psp-switch-row .f-help { margin: 4px 0 0; }
+.psp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.psp-card .f-warn { margin: 6px 0 0; color: var(--warn); font-size: 12px; line-height: 1.5; }
+.psp-steps { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; color: var(--text); }
+.psp-steps li { margin-bottom: 6px; }
+.psp-steps .mono { font-family: var(--mono); color: var(--cyan); }
+.psp-screen .btn:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--cyan); }
+.psp-screen .switch input:focus-visible + .track { outline: 0; box-shadow: inset 0 0 0 2px var(--cyan); }

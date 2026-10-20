@@ -3,7 +3,7 @@
 import { $, $$, h, api, native, state, bus, loadApps, setOnline, toast, restartServer, waitForServer, log, sleep } from './core.js';
 import { patchConfig, readConfig } from './lib/config.js';
 
-const VIEW_IDS = ['home', 'games', 'devices', 'settings', 'system'];
+const VIEW_IDS = ['home', 'games', 'devices', 'psp', 'settings', 'system'];
 const views = new Map();   // id -> {def, root, mounted}
 let active = '';
 let firstRun = false;

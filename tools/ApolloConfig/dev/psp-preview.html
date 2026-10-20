@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Pré-visualização da aba PSP SEM servidor e SEM app nativo: a ponte do WebView2 é simulada aqui (nada é gravado fora da página).
+     Servir a pasta tools/ApolloConfig (ex.: python -m http.server 5190) e abrir /dev/psp-preview.html#off | #wait | #live | #warn | #pending -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pré-visualização — aba PSP</title>
+<link rel="stylesheet" href="../ui/style.css">
+<link rel="stylesheet" href="../ui/css/components.css">
+<link rel="stylesheet" href="../ui/css/psp.css">
+<style>body { overflow: auto; } .shell { max-width: 1180px; margin: 0 auto; padding: 24px 16px; } .shell h1 { margin: 0 0 16px; font-size: 20px; }</style>
+</head>
+<body>
+<div class="shell"><h1>Transmissão para o PSP</h1><div id="root"></div></div>
+<div id="toasts" class="toasts"></div>
+<dialog id="dlg"><h3 id="dlgTitle"></h3><p id="dlgMsg"></p><div id="dlgActions"></div></dialog>
+<script>
+  // ---- ponte simulada
+  const scenario = (location.hash.slice(1) || 'off');
+  const cfg = { port: '47989', version: 'preview', platform: 'windows' };
+  if (scenario !== 'off') cfg.psp_stream = 'enabled';
+  const PSP = {
+    off: { enabled: false },
+    pending: { enabled: false },
+    wait: { enabled: true, listening: true, port: 48100, connected: false },
+    live: { enabled: true, listening: true, port: 48100, connected: true, client: '192.168.0.50:50321', w: 480, h: 272, fps: 30, sent_fps: 29, sent_kbps: 2780, target_kbps: 3000, psp_fps: 28, loss_permille: 12, rtt_ms: 14, audio: true, buttons: 0 },
+    warn: { enabled: true, listening: true, port: 48100, connected: true, client: '192.168.0.50:50321', w: 480, h: 272, fps: 30, sent_fps: 30, sent_kbps: 3000, target_kbps: 3000, psp_fps: 14, loss_permille: 180, rtt_ms: 240, audio: true, buttons: 0 },
+  };
+  const listeners = [];
+  window.chrome = { webview: {
+    addEventListener(_t, fn) { listeners.push(fn); },
+    postMessage(m) {
+      let reply = { id: m.id, status: 200, body: '{}' };
+      if (m.cmd === 'api' && m.path === '/api/config' && m.method === 'GET') reply.body = JSON.stringify(cfg);
+      else if (m.cmd === 'api' && m.path === '/api/config' && m.method === 'POST') { const b = JSON.parse(m.body); for (const k of Object.keys(cfg)) if (k.startsWith('psp_')) delete cfg[k]; Object.assign(cfg, b); reply.body = '{"status":true}'; }
+      else if (m.cmd === 'info') reply = { id: m.id, host: 'PC', ips: [{ name: 'Wi-Fi', ip: '192.168.0.20', kind: 'wifi' }, { name: 'Tailscale', ip: '100.64.0.1', kind: 'tailscale' }], url: '' };
+      else if (m.cmd === 'stats') reply = { id: m.id, ok: true, body: JSON.stringify({ stream: { active: false, fps: 0 }, psp: PSP[scenario] || PSP.off }) };
+      setTimeout(() => listeners.forEach((fn) => fn({ data: JSON.stringify(reply) })), 30);
+    },
+  } };
+</script>
+<script type="module">
+  import view from '../ui/js/views/psp.js';
+  import { state } from '../ui/js/core.js';
+  state.online = true;
+  const root = document.getElementById('root');
+  const section = document.createElement('section');
+  section.className = 'screen';
+  root.append(section);
+  await view.mount(section);
+  await view.show();
+  window.__view = view;
+</script>
+</body>
+</html>
