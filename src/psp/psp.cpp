@@ -7,7 +7,9 @@
 #include <atomic>
 #include <thread>
 
+#include "pad_mapper.h"
 #include "psp_server.h"
+#include "src/platform/common.h"
 #include "src/config.h"
 #include "src/globals.h"
 #include "src/logging.h"
@@ -23,6 +25,108 @@
 using namespace std::literals;
 
 namespace r3d::psp {
+  namespace {
+    /**
+     * Ponte de entrada: aplica o que o PSP envia na camada de entrada virtual do R3D PLAY (a mesma do Moonlight:
+     * ViGEm via platf::gamepad_update; mouse via platf::move_mouse). Usa o último slot de controle para não colidir
+     * com os do Moonlight. O PSP não tem vibração: a fila de retorno é criada e simplesmente ignorada.
+     */
+    struct input_bridge_t {
+      static constexpr int SLOT = platf::MAX_GAMEPADS - 1;
+      platf::input_t input;
+      std::shared_ptr<safe::mail_raw_t> mail;
+      platf::feedback_queue_t feedback;
+      pad_mapper_t mapper;
+      bool pad_ok = false, was_mouse = false;
+      std::uint8_t mouse_btn = 0;
+
+      void neutral() {
+        if (pad_ok) {
+          platf::gamepad_update(input, SLOT, platf::gamepad_state_t {});
+        }
+      }
+
+      void release_mouse() {
+        static const int ids[3] = {1, 3, 2};  // bits: esquerdo, direito, meio -> BUTTON_LEFT/RIGHT/MIDDLE do Moonlight
+        for (int i = 0; i < 3; i++) {
+          if (mouse_btn & (1 << i)) {
+            platf::button_mouse(input, ids[i], true);
+          }
+        }
+        mouse_btn = 0;
+      }
+
+      void start() {
+        mapper.reset();
+        was_mouse = false;
+        mouse_btn = 0;
+        input = platf::input();
+        mail = std::make_shared<safe::mail_raw_t>();
+        feedback = mail->queue<platf::gamepad_feedback_msg_t>(mail::gamepad_feedback);
+        pad_ok = platf::alloc_gamepad(input, {SLOT, 0}, {}, feedback) == 0;
+        if (!pad_ok) {
+          BOOST_LOG(warning) << "PSP: nao foi possivel criar o controle virtual (driver ViGEm instalado?)"sv;
+        } else {
+          BOOST_LOG(info) << "PSP: controle virtual criado (slot "sv << SLOT << ")"sv;
+        }
+      }
+
+      void stop() {
+        if (!input) {
+          return;
+        }
+        release_mouse();
+        neutral();
+        if (pad_ok) {
+          platf::free_gamepad(input, SLOT);
+          pad_ok = false;
+        }
+        input = platf::input_t {};
+        feedback = {};
+        mail.reset();
+      }
+
+      void apply(const input_t &in) {
+        if (!input) {
+          return;
+        }
+        auto o = mapper.update(in, std::chrono::steady_clock::now());
+        if (o.mouse_mode != was_mouse) {  // trocou de modo: solta tudo do modo anterior
+          release_mouse();
+          neutral();
+          was_mouse = o.mouse_mode;
+          BOOST_LOG(info) << "PSP: modo "sv << (o.mouse_mode ? "mouse"sv : "controle"sv);
+        }
+        if (o.mouse_mode) {
+          if (o.mouse_dx || o.mouse_dy) {
+            platf::move_mouse(input, o.mouse_dx, o.mouse_dy);
+          }
+          static const int ids[3] = {1, 3, 2};
+          for (int i = 0; i < 3; i++) {
+            bool now = o.mouse_buttons & (1 << i), before = mouse_btn & (1 << i);
+            if (now != before) {
+              platf::button_mouse(input, ids[i], !now);
+            }
+          }
+          mouse_btn = o.mouse_buttons;
+          if (o.scroll) {
+            platf::scroll(input, o.scroll * 120);
+          }
+        } else if (pad_ok) {
+          platf::gamepad_state_t st {};
+          st.buttonFlags = o.flags;
+          st.lt = o.lt;
+          st.rt = o.rt;
+          st.lsX = o.lsx;
+          st.lsY = o.lsy;
+          st.rsX = o.rsx;
+          st.rsY = o.rsy;
+          platf::gamepad_update(input, SLOT, st);
+        }
+      }
+    };
+  }  // namespace
+
   void start() {
     if (!config::sunshine.psp_stream) {
       BOOST_LOG(info) << "PSP: streaming para o PSP desligado (psp_stream = disabled)"sv;
@@ -69,6 +173,19 @@ namespace r3d::psp {
     if (!server.open()) {
       return;
     }
+
+    // P4: botões do PSP -> controle virtual / mouse (camada de entrada do R3D PLAY)
+    auto bridge = std::make_shared<input_bridge_t>();
+    server.set_session_hook([bridge](bool started) {
+      if (started) {
+        bridge->start();
+      } else {
+        bridge->stop();
+      }
+    });
+    server.set_input_sink([bridge](const input_t &in) {
+      bridge->apply(in);
+    });
 
     std::atomic<bool> stop {false};
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);

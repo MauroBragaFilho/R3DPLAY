@@ -48,6 +48,11 @@ namespace r3d::psp {
   /// Entrega o próximo bloco de áudio pronto (488 bytes = L 244 + R 244 em ADPCM). false se não há.
   using audio_source_t = std::function<bool(std::uint8_t *block)>;
 
+  /// Recebe cada INPUT do PSP (~30 Hz); ao fim da sessão recebe um input neutro.
+  using input_sink_t = std::function<void(const input_t &)>;
+  /// true quando um cliente passa a ser atendido, false quando sai (BYE/sem sinal/encerramento).
+  using session_hook_t = std::function<void(bool started)>;
+
   struct status_t {
     bool listening = false;
     bool client_connected = false;
@@ -66,6 +71,8 @@ namespace r3d::psp {
 
     void set_video_source(video_source_t src);
     void set_audio_source(audio_source_t src);
+    void set_input_sink(input_sink_t sink);
+    void set_session_hook(session_hook_t hook);
 
     /// Abre o socket UDP. Devolve false (e loga) se a porta estiver ocupada.
     bool open();

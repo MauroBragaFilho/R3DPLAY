@@ -35,6 +35,8 @@ namespace r3d::psp {
     udp::socket sock {io};
     video_source_t source;
     audio_source_t audio_src;
+    input_sink_t input_sink;
+    session_hook_t session_hook;
     std::uint32_t audio_pkts = 0;
     std::unique_ptr<client_t> client;
     std::uint32_t seq = 0;
@@ -59,6 +61,18 @@ namespace r3d::psp {
       pkt.insert(pkt.end(), body.begin(), body.end());
       boost::system::error_code ec;
       sock.send_to(boost::asio::buffer(pkt), to, 0, ec);
+    }
+
+    void end_client() {
+      if (client) {
+        if (input_sink) {
+          input_sink(input_t {});
+        }
+        if (session_hook) {
+          session_hook(false);
+        }
+        client.reset();
+      }
     }
 
     bool pin_ok(const hello_t &h) const {
@@ -102,6 +116,7 @@ namespace r3d::psp {
           return;
         }
         if (!client || client->addr != from) {
+          end_client();
           client = std::make_unique<client_t>();
           client->addr = from;
           client->w = std::clamp(h.w / 16 * 16, 160, 480);
@@ -113,6 +128,9 @@ namespace r3d::psp {
           log("cliente " + from.address().to_string() + ":" + std::to_string(from.port()) + " " + std::to_string(client->w) + "x" +
               std::to_string(client->h) + "@" + std::to_string(client->fps) + " " + std::to_string(client->kbps) + "kbps app=" +
               std::to_string(h.app_id));
+          if (session_hook) {
+            session_hook(true);
+          }
         }
         client->last_rx = clock_t_::now();
         std::vector<std::uint8_t> body;
@@ -133,6 +151,9 @@ namespace r3d::psp {
             client->input.buttons = get32(b);
             client->input.lx = static_cast<std::int8_t>(b[4]);
             client->input.ly = static_cast<std::int8_t>(b[5]);
+            if (input_sink) {
+              input_sink(client->input);
+            }
           }
           break;
         case STATS:
@@ -150,7 +171,7 @@ namespace r3d::psp {
           break;
         case BYE:
           log("cliente saiu");
-          client.reset();
+          end_client();
           break;
         default:
           break;
@@ -214,6 +235,14 @@ namespace r3d::psp {
     p->audio_src = std::move(src);
   }
 
+  void server_t::set_input_sink(input_sink_t sink) {
+    p->input_sink = std::move(sink);
+  }
+
+  void server_t::set_session_hook(session_hook_t hook) {
+    p->session_hook = std::move(hook);
+  }
+
   bool server_t::open() {
     boost::system::error_code ec;
     p->sock.open(udp::v4(), ec);
@@ -273,7 +302,7 @@ namespace r3d::psp {
       auto now = clock_t_::now();
       if (s.client && now - s.client->last_rx > std::chrono::seconds(5)) {
         s.log("cliente sem sinal, descartado");
-        s.client.reset();
+        s.end_client();
       }
       if (s.client && s.source && now >= next_frame) {
         client_t &c = *s.client;
@@ -329,6 +358,7 @@ namespace r3d::psp {
     }
     if (s.client) {
       s.send(BYE, {}, s.client->addr);
+      s.end_client();
     }
     boost::system::error_code ec;
     s.sock.close(ec);

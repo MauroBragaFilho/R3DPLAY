@@ -20,6 +20,7 @@
 #include "test_pattern.h"
 #include "adpcm.h"
 #include "jpeg_encoder.h"
+#include "pad_mapper.h"
 #ifdef _WIN32
   #include "audio_wasapi.h"
   #include "capture_dxgi.h"
@@ -28,7 +29,7 @@
 int main(int argc, char **argv) {
   r3d::psp::options_t opt;
   int seconds = 0, bench = 0, bench_audio = 0;
-  bool desktop = false, adpcm_vec = false;
+  bool desktop = false, adpcm_vec = false, pad_selftest = false, log_pad = false;
   std::string audio_mode = "tone";
   for (int i = 1; i < argc; i++) {
     if (!std::strcmp(argv[i], "--port") && i + 1 < argc) {
@@ -43,6 +44,10 @@ int main(int argc, char **argv) {
       audio_mode = argv[++i];
     } else if (!std::strcmp(argv[i], "--bench-audio") && i + 1 < argc) {
       bench_audio = std::atoi(argv[++i]);
+    } else if (!std::strcmp(argv[i], "--pad-selftest")) {
+      pad_selftest = true;
+    } else if (!std::strcmp(argv[i], "--log-pad")) {
+      log_pad = true;
     } else if (!std::strcmp(argv[i], "--adpcm-vector")) {
       adpcm_vec = true;
     } else if (!std::strcmp(argv[i], "--bench") && i + 1 < argc) {
@@ -54,6 +59,85 @@ int main(int argc, char **argv) {
   opt.log = [](const std::string &s) {
     std::cout << s << std::endl;
   };
+  if (pad_selftest) {
+    using namespace r3d::psp;
+    using ms = std::chrono::milliseconds;
+    int fails = 0;
+    auto check = [&](bool ok, const char *what) {
+      std::printf("%s %s\n", ok ? "ok   " : "FALHOU", what);
+      fails += ok ? 0 : 1;
+    };
+    auto t0 = std::chrono::steady_clock::now();
+    auto in = [](std::uint32_t b, int lx = 0, int ly = 0) {
+      input_t i;
+      i.buttons = b;
+      i.lx = lx;
+      i.ly = ly;
+      return i;
+    };
+    {
+      pad_mapper_t m;
+      auto o = m.update(in(BTN_CROSS | BTN_L), t0);
+      check(o.flags == (PAD_A | PAD_LB), "Cruz+L -> A+LB");
+      o = m.update(in(BTN_CIRCLE | BTN_TRIANGLE | BTN_SQUARE | BTN_R | BTN_START), t0 + ms(30));
+      check(o.flags == (PAD_B | PAD_Y | PAD_X | PAD_RB | PAD_START), "Circulo+Triangulo+Quadrado+R+Start");
+      o = m.update(in(BTN_UP | BTN_RIGHT), t0 + ms(60));
+      check(o.flags == (PAD_UP | PAD_RIGHT), "direcional -> direcional");
+      o = m.update(in(0, 127, 127), t0 + ms(90));
+      check(o.lsx > 20000 && o.lsy < -20000, "analogico direita+baixo -> lsx+ / lsy- (Y invertido, limitado ao circulo)");
+      o = m.update(in(0, 5, -5), t0 + ms(120));
+      check(o.lsx == 0 && o.lsy == 0, "zona morta zera o analogico");
+    }
+    {
+      pad_mapper_t m;
+      m.update(in(0), t0);
+      m.update(in(BTN_SELECT), t0 + ms(30));
+      auto o = m.update(in(0), t0 + ms(100));  // toque rapido
+      check((o.flags & PAD_BACK) != 0, "Select (toque) -> BACK");
+      o = m.update(in(0), t0 + ms(300));
+      check((o.flags & PAD_BACK) == 0, "BACK e um pulso curto");
+    }
+    {
+      pad_mapper_t m;
+      m.update(in(0), t0);
+      m.update(in(BTN_SELECT), t0 + ms(30));
+      auto o = m.update(in(BTN_SELECT | BTN_L | BTN_R | BTN_UP), t0 + ms(60));
+      check(o.lt == 255 && o.rt == 255 && o.flags == 0 && o.rsy > 32000, "Select segurado: L/R -> LT/RT e direcional -> analogico direito");
+      m.update(in(0), t0 + ms(700));
+      o = m.update(in(0), t0 + ms(730));
+      check((o.flags & PAD_BACK) == 0, "Select usado como modificador nao gera BACK");
+    }
+    {
+      pad_mapper_t m;
+      m.update(in(0), t0);
+      m.update(in(BTN_SELECT), t0 + ms(30));
+      m.update(in(BTN_SELECT | BTN_START), t0 + ms(60));
+      auto o = m.update(in(0), t0 + ms(200));  // toque curto Select+Start
+      check(m.mouse_mode() && o.mouse_mode, "Select+Start curto liga o modo mouse");
+      o = m.update(in(0, 127, 0), t0 + ms(240));
+      check(o.mouse_mode && o.mouse_dx > 15 && o.mouse_dy == 0, "modo mouse: analogico move o ponteiro");
+      o = m.update(in(BTN_CROSS | BTN_CIRCLE), t0 + ms(270));
+      check(o.mouse_buttons == 3, "modo mouse: Cruz=esquerdo, Circulo=direito");
+      o = m.update(in(BTN_DOWN), t0 + ms(300));
+      check(o.scroll == -1, "modo mouse: baixo rola para baixo");
+      m.update(in(0), t0 + ms(330));
+      m.update(in(BTN_SELECT), t0 + ms(360));
+      m.update(in(BTN_SELECT | BTN_START), t0 + ms(390));
+      m.update(in(0), t0 + ms(500));
+      check(!m.mouse_mode(), "Select+Start curto de novo desliga o modo mouse");
+    }
+    {
+      pad_mapper_t m;
+      m.update(in(0), t0);
+      m.update(in(BTN_SELECT), t0 + ms(30));
+      m.update(in(BTN_SELECT | BTN_START), t0 + ms(60));
+      m.update(in(BTN_SELECT | BTN_START), t0 + ms(900));
+      m.update(in(0), t0 + ms(1000));
+      check(!m.mouse_mode(), "Select+Start longo (sair do PSP) nao liga o modo mouse");
+    }
+    std::printf(fails ? "%d FALHA(S)\n" : "todos os testes do mapeamento passaram\n", fails);
+    return fails ? 1 : 0;
+  }
   if (adpcm_vec) {
     // vetor deterministico (so inteiros) para comparar byte a byte com tools/stream_server.py
     std::int16_t sig[480];
@@ -143,6 +227,26 @@ int main(int argc, char **argv) {
   }
 #endif
   r3d::psp::server_t srv(opt);
+  if (log_pad) {
+    // mostra o estado de controle que o R3D PLAY aplicaria (so na mudanca)
+    static r3d::psp::pad_mapper_t mapper;
+    static std::uint64_t last_key = ~0ull;
+    srv.set_session_hook([](bool started) {
+      if (started) {
+        mapper.reset();
+      }
+    });
+    srv.set_input_sink([](const r3d::psp::input_t &in) {
+      auto o = mapper.update(in, std::chrono::steady_clock::now());
+      std::uint64_t key = (std::uint64_t(o.flags) << 32) ^ (std::uint64_t(o.lt) << 24) ^ (std::uint64_t(o.rt) << 16) ^ std::uint64_t(std::uint16_t(o.lsx) * 31u + std::uint16_t(o.lsy)) ^ (std::uint64_t(o.mouse_buttons) << 8) ^ (o.mouse_mode ? 1ull << 60 : 0);
+      if (key != last_key || o.mouse_dx || o.mouse_dy || o.scroll) {
+        last_key = key;
+        std::printf("PAD flags=0x%04X lt=%u rt=%u ls=(%d,%d) rs=(%d,%d) %s dx=%d dy=%d btn=%u scroll=%d\n", o.flags, o.lt, o.rt, o.lsx, o.lsy, o.rsx, o.rsy, o.mouse_mode ? "MOUSE" : "pad", o.mouse_dx, o.mouse_dy,
+          o.mouse_buttons, o.scroll);
+        std::fflush(stdout);
+      }
+    });
+  }
   {
     // fonte de audio: tom de teste (1 s com som, 1 s mudo; 440 Hz esquerda, 660 Hz direita) ou loopback do sistema
     static std::chrono::steady_clock::time_point tstart = std::chrono::steady_clock::now();

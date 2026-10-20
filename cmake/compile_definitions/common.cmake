@@ -85,6 +85,8 @@ set(SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/psp/adpcm.cpp"
         "${CMAKE_SOURCE_DIR}/src/psp/adpcm.h"
         "${CMAKE_SOURCE_DIR}/src/psp/jpeg_encoder.cpp"
+        "${CMAKE_SOURCE_DIR}/src/psp/pad_mapper.cpp"
+        "${CMAKE_SOURCE_DIR}/src/psp/pad_mapper.h"
         "${CMAKE_SOURCE_DIR}/src/psp/jpeg_encoder.h"
         "${CMAKE_SOURCE_DIR}/src/psp/protocol.h"
         "${CMAKE_SOURCE_DIR}/src/psp/psp.cpp"

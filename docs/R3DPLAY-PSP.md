@@ -4,14 +4,14 @@ Streaming do PC para o **PSP** (Wi-Fi 802.11b, tela 480x272). É um sistema **se
 outro código (`src/psp/`), desligado por padrão. Não altera `nvhttp`, `rtsp`, `stream` nem `video`.
 Protocolo e cliente: repositório `R3DCORE-PSP` (`docs/streaming-protocol.md`, `docs/integracao-r3dplay.md`).
 
-## Estado (fases P1 a P3)
+## Estado (fases P1 a P4)
 
 | fase | estado |
 |---|---|
 | P1 servidor UDP (HELLO/ACCEPT/REJECT/PING/STATS/BYE, entrada, lista de apps vazia) + quadro de teste JPEG | **feito**; testado com o cliente do PSP no PPSSPP |
 | P2 captura do desktop + redução + JPEG | **feito**; testado isolado e com o PSP no PPSSPP (só números, sem gravar a imagem) |
 | P3 áudio do sistema → ADPCM 24 kHz | **feito**; ADPCM idêntico ao Python byte a byte; PSP no PPSSPP decodifica (medidor de nível) |
-| P4 entrada → controle virtual | pendente |
+| P4 entrada → controle virtual / mouse | **feito** (mapeamento testado; injeção real no Windows ainda não testada) |
 | P5 lista de apps real + abrir/fechar app | pendente |
 | P6 aba PSP na janela, `/r3d/stats`, regra de firewall no instalador | pendente |
 | P7 captura compartilhada com o Moonlight | pendente |
@@ -34,7 +34,7 @@ O servidor não depende do Sunshine, então é compilado e testado isolado (não
 ```bash
 # MSYS2 UCRT64, na raiz do repositório
 g++ -std=c++20 -O2 -static -Isrc/psp src/psp/psp_server.cpp src/psp/jpeg_encoder.cpp src/psp/test_pattern.cpp \
-    src/psp/capture_dxgi.cpp src/psp/adpcm.cpp src/psp/audio_wasapi.cpp src/psp/psp_test_main.cpp \
+    src/psp/capture_dxgi.cpp src/psp/adpcm.cpp src/psp/audio_wasapi.cpp src/psp/pad_mapper.cpp src/psp/psp_test_main.cpp \
     -o build/psp_test/r3d_psp_test.exe -lws2_32 -lmswsock -ld3d11 -ldxgi -luuid -lole32
 build/psp_test/r3d_psp_test.exe --bind 127.0.0.1 --seconds 60   # --source desktop para capturar a tela      # use 0.0.0.0 para o PSP de verdade (aciona o aviso do firewall)
 ```
@@ -71,8 +71,32 @@ Verificado: `--adpcm-vector` (bloco do C++ = bloco do `tools/stream_server.py`, 
 (tom de teste: ~50 pacotes/s enviados e o medidor de nível do HUD do PSP acende só nos trechos com som).
 Não verificado: qualidade/latência de áudio no PSP real, troca do dispositivo de saída padrão durante a transmissão, ganho (sem controle de volume).
 
+## Entrada (P4)
+
+Os botões do PSP viram um **controle Xbox virtual** pela camada de entrada que o R3D PLAY já usa para o Moonlight (`platf::alloc_gamepad` /
+`gamepad_update`, driver ViGEm) — nada de driver novo. O módulo usa o **último slot** (15) para não colidir com os do Moonlight.
+
+| PSP | PC |
+|---|---|
+| Cruz / Círculo / Quadrado / Triângulo | A / B / X / Y |
+| L / R | LB / RB |
+| Start | START |
+| Select (toque rápido) | BACK |
+| direcional / analógico | direcional / analógico esquerdo (zona morta 12%) |
+| **Select segurado**: L / R | gatilhos LT / RT |
+| **Select segurado**: direcional | analógico **direito** (câmera) |
+| **Select+Start** (toque < 0,7 s) | alterna o **modo mouse** (segurar ≥ 0,8 s é o atalho de sair, no PSP) |
+
+Modo mouse: analógico = ponteiro (curva quadrática), Cruz = clique esquerdo, Círculo = direito, Quadrado = meio, ↑/↓ = rolagem.
+O PSP não tem vibração (a fila de retorno do ViGEm é ignorada). A lógica é pura (`pad_mapper.{h,cpp}`) e a cola (`psp.cpp`) aplica o resultado.
+
+Verificado: `r3d_psp_test --pad-selftest` (15 cenários: mapeamento, zona morta, BACK em toque, modificador Select, modo mouse, atalho de sair)
+e o PSP no PPSSPP apertando botões reais (`--log-pad` mostra os campos Xbox: Cruz→0x1000, L+↑→0x0101, Select+L+R+↑→LT/RT/analógico direito,
+toque em Select→BACK, Select+Start→modo mouse, Cruz→clique). **Não testado:** a injeção real no Windows (precisa do serviço com
+`psp_stream = enabled` e do driver ViGEm; compila, mas nunca rodou aqui) e o analógico real do PSP (o teste usou só botões).
+
 ## Arquivos
 
 `src/psp/protocol.h` (constantes/helpers do protocolo), `psp_server.{h,cpp}` (servidor UDP independente), `jpeg_encoder.{h,cpp}`
 (+ `stb_image_write.h`, domínio público), `test_pattern.{h,cpp}`, `psp.{h,cpp}` (cola com config/log/desligamento),
-`capture_dxgi.{h,cpp}` e `audio_wasapi.{h,cpp}` (só Windows), `adpcm.{h,cpp}`, `psp_test_main.cpp`. Pontos de contato com o resto do R3D PLAY: `cmake/compile_definitions/common.cmake`, `src/config.{h,cpp}`, `src/main.cpp`.
+`capture_dxgi.{h,cpp}` e `audio_wasapi.{h,cpp}` (só Windows), `adpcm.{h,cpp}`, `pad_mapper.{h,cpp}`, `psp_test_main.cpp`. Pontos de contato com o resto do R3D PLAY: `cmake/compile_definitions/common.cmake`, `src/config.{h,cpp}`, `src/main.cpp`.
