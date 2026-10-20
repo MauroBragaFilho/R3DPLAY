@@ -286,6 +286,10 @@ namespace config {
     bool legacy_ordering;
     bool system_tray;
     bool share_library;
+    bool psp_stream;  ///< R3D PLAY: streaming para o PSP (sistema separado do Moonlight), desligado por padrão
+    std::uint16_t psp_port;
+    std::string psp_pin;
+    int psp_max_kbps;
     std::vector<prep_cmd_t> prep_cmds;
     std::vector<prep_cmd_t> state_cmds;
     std::vector<server_cmd_t> server_cmds;

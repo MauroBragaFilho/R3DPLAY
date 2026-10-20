@@ -18,6 +18,7 @@
 #include "main.h"
 #include "nvhttp.h"
 #include "process.h"
+#include "psp/psp.h"
 #include "system_tray.h"
 #include "upnp.h"
 #include "uuid.h"
@@ -430,6 +431,7 @@ int main(int argc, char *argv[]) {
   std::thread httpThread {nvhttp::start};
   std::thread configThread {confighttp::start};
   std::thread rtspThread {rtsp_stream::start};
+  std::thread pspThread {r3d::psp::start};  // R3D PLAY: streaming para o PSP (desligado por padrão)
 
 #ifdef _WIN32
   // If we're using the default port and GameStream is enabled, warn the user
@@ -461,6 +463,7 @@ int main(int argc, char *argv[]) {
   httpThread.join();
   configThread.join();
   rtspThread.join();
+  pspThread.join();
 
   task_pool.stop();
   task_pool.join();

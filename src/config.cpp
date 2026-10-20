@@ -599,6 +599,10 @@ namespace config {
     false,  // legacy_ordering
     true,  // system_tray
     true,  // share_library
+    false,  // psp_stream
+    48100,  // psp_port
+    "0000",  // psp_pin
+    3000,  // psp_max_kbps
     {},  // prep commands
     {},  // state commands
     {},  // server commands
@@ -1302,6 +1306,17 @@ namespace config {
     bool_f(vars, "notify_pre_releases", sunshine.notify_pre_releases);
     bool_f(vars, "legacy_ordering", sunshine.legacy_ordering);
     bool_f(vars, "share_library", sunshine.share_library);
+    bool_f(vars, "psp_stream", sunshine.psp_stream);
+    {
+      int psp_port = sunshine.psp_port;
+      int_between_f(vars, "psp_port"s, psp_port, {1024, 65535});
+      sunshine.psp_port = (std::uint16_t) psp_port;
+      int_between_f(vars, "psp_max_kbps"s, sunshine.psp_max_kbps, {300, 6000});
+      string_f(vars, "psp_pin", sunshine.psp_pin);
+      if (sunshine.psp_pin.size() != 4 || sunshine.psp_pin.find_first_not_of("0123456789") != std::string::npos) {
+        sunshine.psp_pin = "0000";
+      }
+    }
     bool_f(vars, "forward_rumble", input.forward_rumble);
 
     int port = sunshine.port;
