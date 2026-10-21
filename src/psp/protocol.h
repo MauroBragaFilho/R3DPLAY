@@ -18,6 +18,8 @@ namespace r3d::psp {
   constexpr std::size_t CHUNK = 1200;
   constexpr int AUDIO_RATE = 24000;
   constexpr int AUDIO_FRAMES = 480;
+  /// Tamanho mínimo (pacote inteiro) de um pedido APPS; a resposta nunca passa do tamanho do pedido (sem amplificação de reflexão UDP).
+  constexpr std::size_t APPS_MIN_REQUEST = 1100;
 
   enum type_e : std::uint8_t {
     HELLO = 1,

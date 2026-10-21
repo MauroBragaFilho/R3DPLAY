@@ -133,6 +133,21 @@ apps que demoram a abrir (o PSP espera até 12 s pela resposta do HELLO).
   restrição documentada para a porta padrão, não uma abertura nova; se mudar `psp_port`, a regra geral continua valendo.
 - **Não testado:** a aba dentro da janela real (WebView2) e o `psp` no `/r3d/stats` do serviço rodando (só compila); o instalador não foi gerado.
 
+## Revisão crítica de segurança e robustez (antes do teste no aparelho)
+
+Revisão de todo o código novo (PSP + R3D PLAY). Corrigido e testado (561 testes do painel + 11 do modelo PSP, `r3d_psp_test --pad-selftest/--adpcm-vector`, PPSSPP: stream, áudio, apps, abrir/fechar app, tour da UI, `sunshine.exe` em `psp_only` com XInput real e `scripts/test-security.py` no repositório do PSP):
+
+- **Protocolo (v1.1):** token de sessão aleatório no ACCEPT (RtlGenRandom), exigido em INPUT/STATS/PING/BYE; VIDEO/AUDIO só depois do primeiro pacote com o token (sem reflexão/sequestro por IP forjado);
+  APPS exige o PIN e só responde com ≤ o tamanho do pedido (pedido preenchido a 1100 bytes); 5 PINs errados bloqueiam o IP por 30 s; limite de taxa de HELLO/APPS; log limitado; INPUT atrasado descartado; sem INPUT por 400 ms = entrada neutra.
+- **Servidor C++:** `psp_pin`/`psp_bind` inválidos desligam o PSP (falha fechada) em vez de abrir; aviso quando escuta fora de 127.0.0.1 sem PIN; recusa 5 com espera de 3 s após falha de abertura; app aberto pelo PSP só é fechado se ainda for o mesmo e não houver sessão Moonlight (thread com `join`, sem `detach`); `/r3d/stats` sem botões e sem a porta do cliente;
+  captura com recuo de 5 s e quadro de teste em vez de repetir a abertura a cada quadro, recria o dispositivo D3D11 após GPU removida; áudio reabre o dispositivo padrão ao trocar/remover, valida o formato e protege contra NaN; `psp_only` encerra se o servidor não subir.
+- **Cliente PSP:** cancelamento durante o Wi-Fi, thread de rede não fica órfã (força o término), só aceita pacotes do IP:porta do PC, valida dimensões/fragmentos/SOI do JPEG e descarta quadro inválido, leitura consistente do quadro publicado, só a thread de áudio mexe no índice de leitura, ressincronização do áudio; cache/estado gravados de forma atômica (arquivo `.tmp` + troca), offsets de capas lidos do arquivo real, validação do cache, ISO/CSO/SFO/UTF-8 com limites checados, lista de apps do PC adiada durante a varredura.
+- **Painel:** faixas de portas do Moonlight tratadas como duas faixas (não o casco), aba sem vazar `setInterval`, leitura de estado sem empilhar, estado "indisponível" honesto (não afirma "reinicie" quando o `/r3d/stats` dá 403), porta diferente da em execução = "falta reiniciar", edição bloqueada se a configuração não carregou.
+- **Scripts:** os `kill` dos testes só atingem processos pelo nome/caminho do teste e nunca o próprio PowerShell; `psp-teste.ps1` sorteia um PIN fora de `-Local`; `build-toolchain.sh` não altera mais o `~/.gitconfig`; `win-capture.ps1` sempre desfaz o "sempre no topo".
+
+**Conscientemente não alterado / pendente:** `to_bool` do Sunshine (herdado: `Enabled` com maiúscula vale desligado — falha segura); a regra "R3D PLAY PSP" do firewall continua redundante com a regra geral do `sunshine.exe`; áudio com mais de 2 canais usa só os dois primeiros (sem downmix) e a decimação 48→24 kHz é linear (leve aliasing); limite de 1024 jogos no estado/candidatos; downloads do toolchain sem verificação de hash; o tráfego continua **sem criptografia** (o token impede forja, não escuta); `proc::get_apps()` pode ser recarregada por outra thread durante o `execute` (a cópia do contexto reduz, não elimina a janela).
+**Não verificado por mim:** PSP real (Wi-Fi 802.11b, analógico), instalador, aba na janela WebView2 real e `psp` no `/r3d/stats` do serviço instalado, abertura de apps no ambiente do usuário (o sandbox bloqueia o `CREATE_BREAKAWAY_FROM_JOB`).
+
 ## Teste isolado no PSP de verdade
 
 `scripts/psp-teste.ps1` roda o `sunshine.exe` da branch com `psp_only = enabled` (sem Moonlight, NVIDIA, `display_device` nem tela virtual), com configuração e apps

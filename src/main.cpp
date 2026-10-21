@@ -364,7 +364,10 @@ int main(int argc, char *argv[]) {
   if (config::sunshine.psp_only) {
     // Modo de teste isolado: sem Moonlight (HTTP/RTSP), sem sondagem de encoders/tela virtual, sem tray, sem mDNS/UPnP.
     BOOST_LOG(info) << "R3D PLAY: modo psp_only (somente o servidor do PSP)"sv;
-    std::thread pspOnlyThread {r3d::psp::start};
+    std::thread pspOnlyThread {[&]() {
+      r3d::psp::start();
+      shutdown_event->raise(true);  // se o servidor não subiu (desligado/porta ocupada), encerra em vez de ficar parado para sempre
+    }};
     shutdown_event->view();
     pspOnlyThread.join();
     task_pool.stop();

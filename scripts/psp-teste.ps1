@@ -9,12 +9,13 @@
 
   -Local   escuta só em 127.0.0.1 (para o PPSSPP no mesmo PC; não gera aviso do firewall)
   (padrão) escuta em todas as interfaces (para o PSP de verdade; o Windows pode perguntar sobre o firewall: aceite só em "rede privada")
+  -Pin     4 números. Sem -Pin: -Local usa 0000; fora do -Local é sorteado um PIN novo a cada execução (aparece na tela; digite-o no PSP).
 
   Ctrl+C encerra. O servidor só aceita um PSP por vez.
 #>
 param(
   [switch]$Local,
-  [string]$Pin = '0000',
+  [string]$Pin = '',
   [int]$Port = 48100,
   [int]$Seconds = 0
 )
@@ -26,6 +27,15 @@ if (-not (Test-Path $exe)) { throw "build\sunshine.exe nao encontrado: compile a
 $dir = Join-Path $env:LOCALAPPDATA 'R3DPLAY-PSP-teste'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $bind = if ($Local) { '127.0.0.1' } else { '0.0.0.0' }
+if ($Pin -notmatch '^\d{4}$') {
+  if ($Pin -ne '') { throw "-Pin deve ter exatamente 4 numeros" }
+  if ($Local) { $Pin = '0000' }
+  else {
+    # PIN sorteado (nunca 0000): a rede inteira alcanca a porta, entao o padrao NAO pode ser "sem PIN"
+    $b = New-Object byte[] 4; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+    $Pin = ('{0:D4}' -f ([BitConverter]::ToUInt32($b, 0) % 9999 + 1))
+  }
+}
 
 @'
 {
@@ -55,7 +65,8 @@ min_log_level = info
 # DLLs do MSYS2 so para este processo (nada de PATH permanente)
 $env:Path = 'C:\msys64\ucrt64\bin;' + $env:Path
 $ips = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }).IPAddress -join ', '
-Write-Host "Servidor PSP: UDP $Port (escuta em $bind), PIN $Pin, IP(s) deste PC: $ips" -ForegroundColor Cyan
+Write-Host "Servidor PSP: UDP $Port (escuta em $bind), IP(s) deste PC: $ips" -ForegroundColor Cyan
+Write-Host "PIN para digitar no PSP: $Pin" -ForegroundColor Yellow
 Write-Host "Pasta de teste: $dir   (log: sunshine.log). Ctrl+C para encerrar." -ForegroundColor Cyan
 # o exe precisa rodar a partir da pasta build (usa assets\ relativos); os arquivos criados ficam em build\config (ignorado pelo git)
 $wd = Join-Path $root 'build'

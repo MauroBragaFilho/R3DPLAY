@@ -44,6 +44,20 @@ namespace r3d::psp {
     double shown[3] = {0, 0, 0};
     clk::time_point t_acc = clk::now();
 
+    /// Falha no meio da captura: refaz a duplicação no próximo ciclo; se a GPU foi removida/reiniciada (driver, TDR), recria também o dispositivo.
+    void drop(HRESULT hr) {
+      dup.Reset();
+      if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG) {
+        staging.Reset();
+        staging_mip = -1;
+        gpu_tex.Reset();
+        srv.Reset();
+        ctx.Reset();
+        dev.Reset();
+        have_last = false;
+      }
+    }
+
     bool create() {
       dup.Reset();
       gpu_tex.Reset();
@@ -227,7 +241,7 @@ namespace r3d::psp {
       return false;
     } else if (FAILED(hr)) {
       s.err = "AcquireNextFrame falhou";
-      s.dup.Reset();
+      s.drop(hr);
       return false;
     } else {
       got_image = info.LastPresentTime.QuadPart != 0;
@@ -250,12 +264,14 @@ namespace r3d::psp {
         mip++;
       }
       if (!s.ensure_staging(mip)) {
+        s.drop(s.dev ? s.dev->GetDeviceRemovedReason() : E_FAIL);
         return false;
       }
       s.ctx->CopySubresourceRegion(s.staging.Get(), 0, 0, 0, 0, s.gpu_tex.Get(), mip, nullptr);
       D3D11_MAPPED_SUBRESOURCE m;
       if (FAILED(s.ctx->Map(s.staging.Get(), 0, D3D11_MAP_READ, 0, &m))) {
         s.err = "Map falhou";
+        s.drop(s.dev->GetDeviceRemovedReason());
         return false;
       }
       int bw = std::max(1, s.W >> mip), bh = std::max(1, s.H >> mip);

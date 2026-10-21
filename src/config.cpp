@@ -1319,11 +1319,16 @@ namespace config {
       string_f(vars, "psp_bind", sunshine.psp_bind);
       boost::system::error_code bind_ec;
       boost::asio::ip::make_address_v4(sunshine.psp_bind, bind_ec);
+      // Valor inválido = falha fechada: o streaming do PSP NÃO liga (nunca "corrige" para um padrão mais aberto, como 0.0.0.0 ou sem PIN)
       if (bind_ec) {
-        sunshine.psp_bind = "0.0.0.0";
+        BOOST_LOG(error) << "psp_bind invalido ["sv << sunshine.psp_bind << "]; o streaming para o PSP fica desligado"sv;
+        sunshine.psp_bind = "127.0.0.1";
+        sunshine.psp_stream = false;
       }
       if (sunshine.psp_pin.size() != 4 || sunshine.psp_pin.find_first_not_of("0123456789") != std::string::npos) {
+        BOOST_LOG(error) << "psp_pin invalido (use exatamente 4 numeros); o streaming para o PSP fica desligado"sv;
         sunshine.psp_pin = "0000";
+        sunshine.psp_stream = false;
       }
     }
     bool_f(vars, "forward_rumble", input.forward_rumble);

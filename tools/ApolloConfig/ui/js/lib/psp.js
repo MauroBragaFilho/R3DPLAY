@@ -55,9 +55,10 @@ export function validatePspForm(input, { mainPort = 47989 } = {}) {
   if (port === null) errors.port = 'Digite um número de porta (ex.: 48100).';
   else if (port < PSP_PORT_MIN || port > PSP_PORT_MAX) errors.port = `A porta precisa estar entre ${PSP_PORT_MIN} e ${PSP_PORT_MAX}.`;
   else {
-    const lo = Math.min(MOONLIGHT_PORT_RANGE[0], mainPort - 5);
-    const hi = Math.max(MOONLIGHT_PORT_RANGE[1], mainPort + 21);
-    if (port >= lo && port <= hi) errors.port = `A porta ${port} é usada pelo Moonlight (faixa ${lo}-${hi}). Use outra, como 48100.`;
+    // duas faixas separadas (a do Moonlight padrão e a derivada da porta HTTP configurada); NÃO o casco entre elas
+    const ranges = [MOONLIGHT_PORT_RANGE, [mainPort - 5, mainPort + 21]];
+    const hit = ranges.find(([lo, hi]) => port >= lo && port <= hi);
+    if (hit) errors.port = `A porta ${port} é usada pelo Moonlight (faixa ${hit[0]}-${hit[1]}). Use outra, como 48100.`;
   }
 
   if (!/^\d{4}$/.test(pin)) errors.pin = 'O PIN tem exatamente 4 números (use 0000 para não exigir PIN).';
@@ -128,8 +129,13 @@ export function parsePspStats(input) {
  *  - desligado no arquivo e no servidor → off; ligado no arquivo mas o servidor ainda não (precisa reiniciar) → pending;
  *  - ligado no servidor mas sem abrir a porta → warn; aguardando o PSP → wait; transmitindo → live (warn se perda/RTT altos).
  */
-export function describePspState(stats, savedEnabled) {
+export function describePspState(stats, savedEnabled, savedPort = null, { unavailable = false } = {}) {
   const s = stats;
+  if (!s && unavailable) {
+    return savedEnabled
+      ? { level: 'pending', title: 'Estado indisponível', detail: 'Não consegui ler o estado ao vivo (o R3D PLAY não respondeu ou o compartilhamento de biblioteca está desligado). Se acabou de ligar, reinicie o R3D PLAY.' }
+      : { level: 'off', title: 'Desligado', detail: 'A transmissão para o PSP está desligada. Ligue e reinicie para usar.' };
+  }
   if (!s) {
     return savedEnabled
       ? { level: 'pending', title: 'Ligado no arquivo', detail: 'Reinicie o R3D PLAY para a transmissão para o PSP começar a funcionar.' }
@@ -139,6 +145,9 @@ export function describePspState(stats, savedEnabled) {
     return savedEnabled
       ? { level: 'pending', title: 'Ligado, falta reiniciar', detail: 'A opção está ligada no arquivo, mas o servidor em execução ainda está com ela desligada. Reinicie o R3D PLAY.' }
       : { level: 'off', title: 'Desligado', detail: 'A transmissão para o PSP está desligada. Ligue e reinicie para usar.' };
+  }
+  if (savedPort !== null && s.port !== null && s.port !== savedPort) {
+    return { level: 'pending', title: 'Porta alterada, falta reiniciar', detail: `O servidor em execução usa a porta ${s.port}; o arquivo tem ${savedPort}. Reinicie o R3D PLAY para aplicar.` };
   }
   if (!s.listening) {
     return { level: 'warn', title: 'Não abriu a porta', detail: `O servidor não conseguiu abrir a porta UDP ${s.port ?? ''}. Outro programa pode estar usando: troque a porta e reinicie.` };

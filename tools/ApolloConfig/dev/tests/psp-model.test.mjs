@@ -103,3 +103,20 @@ test('fmtKbps e padrões', () => {
   assert.equal(fmtKbps(null), '—');
   assert.deepEqual({ ...PSP_DEFAULTS }, { psp_stream: false, psp_port: 48100, psp_pin: '0000', psp_max_kbps: 3000 });
 });
+
+test('a faixa do Moonlight são duas faixas, não o casco entre elas (porta HTTP personalizada)', () => {
+  const ok = (port, mainPort) => validatePspForm({ port: String(port), pin: '0000', maxKbps: '3000' }, { mainPort }).errors.port;
+  assert.equal(ok(49000, 49989), undefined, 'entre 48010 e 49984 está livre');
+  assert.ok(ok(49990, 49989), 'dentro da faixa derivada');
+  assert.ok(ok(48000, 49989), 'dentro da faixa do Moonlight padrão');
+});
+
+test('describePspState: porta diferente do arquivo pede reinício; stats indisponível não vira "reinicie" falso', () => {
+  const base = { enabled: true, listening: true, port: 48100, connected: false, client: '', lossPct: 0, rttMs: 0 };
+  assert.equal(describePspState(base, true, 48200).level, 'pending');
+  assert.equal(describePspState(base, true, 48100).level, 'wait');
+  const u = describePspState(null, true, 48100, { unavailable: true });
+  assert.equal(u.level, 'pending');
+  assert.match(u.title, /indispon/i);
+  assert.equal(describePspState(null, false, 48100, { unavailable: true }).level, 'off');
+});

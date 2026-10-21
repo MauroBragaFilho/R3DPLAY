@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "pad_mapper.h"
@@ -139,7 +140,16 @@ namespace r3d::psp {
      * só é fechado o app que o próprio PSP abriu.
      */
     struct app_bridge_t {
+      std::mutex mtx;  ///< serializa launch/encerramento do PSP (as chamadas vêm da thread do servidor e de um worker)
       bool started_by_psp = false;
+      int app_id = 0;
+      std::thread closer;
+
+      ~app_bridge_t() {
+        if (closer.joinable()) {
+          closer.join();
+        }
+      }
 
       std::vector<app_entry_t> list() {
         std::vector<app_entry_t> out;
@@ -161,14 +171,18 @@ namespace r3d::psp {
       }
 
       int launch(std::uint32_t id) {
-        const proc::ctx_t *found = nullptr;
+        std::lock_guard<std::mutex> lk(mtx);
+        if (closer.joinable()) {
+          closer.join();  // um fechamento anterior ainda em andamento termina antes de abrir outro
+        }
+        std::optional<proc::ctx_t> found;  // cópia: a lista pode ser recarregada por outra thread durante o execute
         for (const auto &a : proc::proc.get_apps()) {
           if (a.uuid == REMOTE_INPUT_UUID || a.uuid == TERMINATE_APP_UUID || a.uuid == VIRTUAL_DISPLAY_UUID) {
             continue;
           }
           try {
             if (static_cast<std::uint32_t>(std::stoul(a.id)) == id) {
-              found = &a;
+              found = a;
               break;
             }
           } catch (...) {}
@@ -210,17 +224,31 @@ namespace r3d::psp {
           return 5;
         }
         started_by_psp = true;
+        app_id = static_cast<int>(id);
         return 0;
       }
 
       void session_ended() {
-        if (started_by_psp) {
-          started_by_psp = false;
-          BOOST_LOG(info) << "PSP: sessao encerrada; fechando o app aberto pelo PSP"sv;
-          std::thread([] {
-            proc::proc.terminate();  // pode levar alguns segundos (exit-timeout do app): fora da thread do servidor
-          }).detach();
+        std::lock_guard<std::mutex> lk(mtx);
+        if (!started_by_psp) {
+          return;
         }
+        started_by_psp = false;
+        const int mine = app_id;
+        app_id = 0;
+        if (rtsp_stream::session_count() > 0) {
+          BOOST_LOG(info) << "PSP: sessao encerrada, mas ha uma sessao do Moonlight ativa; o app continua aberto"sv;
+          return;
+        }
+        BOOST_LOG(info) << "PSP: sessao encerrada; fechando o app aberto pelo PSP"sv;
+        if (closer.joinable()) {
+          closer.join();
+        }
+        closer = std::thread([mine] {
+          if (proc::proc.running() == mine) {  // só se ainda for o app que o PSP abriu
+            proc::proc.terminate();  // pode levar alguns segundos (exit-timeout do app): fora da thread do servidor
+          }
+        });
       }
     };
   }  // namespace
@@ -244,17 +272,30 @@ namespace r3d::psp {
 #ifdef _WIN32
     // P2: captura do desktop (DXGI + mipmaps na GPU). Se não abrir (sem acesso à tela), cai no quadro de teste.
     auto cap = std::make_shared<desktop_capture_t>();
-    auto warned = std::make_shared<bool>(false);
-    server.set_video_source([cap, warned](const frame_ctx_t &ctx, std::vector<std::uint8_t> &rgb) {
-      if (!cap->width() && !cap->open()) {
-        if (!*warned) {
-          BOOST_LOG(warning) << "PSP: captura do desktop indisponivel ("sv << cap->error() << "); usando o quadro de teste"sv;
-          *warned = true;
+    auto retry_at = std::make_shared<std::chrono::steady_clock::time_point>();
+    auto failing = std::make_shared<bool>(false);
+    server.set_video_source([cap, retry_at, failing](const frame_ctx_t &ctx, std::vector<std::uint8_t> &rgb) {
+      auto now = std::chrono::steady_clock::now();
+      if (!cap->width()) {
+        if (now < *retry_at || !cap->open()) {
+          if (now >= *retry_at) {  // a abertura acabou de falhar: tenta de novo em 5 s (e não a cada quadro)
+            *retry_at = now + 5s;
+            BOOST_LOG(warning) << "PSP: captura do desktop indisponivel ("sv << cap->error() << "); usando o quadro de teste e tentando de novo em 5 s"sv;
+          }
+          return test_pattern(ctx, rgb);
         }
-        return test_pattern(ctx, rgb);
+        *failing = false;
       }
       bool changed = false;
-      return cap->grab(ctx.w, ctx.h, rgb, changed, 8);
+      if (cap->grab(ctx.w, ctx.h, rgb, changed, 8)) {
+        *failing = false;
+        return true;
+      }
+      if (!*failing) {  // tela bloqueada/UAC/troca de modo: a duplicação é refeita sozinha; mostra o quadro de teste enquanto isso
+        *failing = true;
+        BOOST_LOG(warning) << "PSP: captura do desktop falhou ("sv << cap->error() << "); tentando de novo"sv;
+      }
+      return test_pattern(ctx, rgb);
     });
     // P3: áudio do sistema (WASAPI loopback -> 24 kHz estéreo -> ADPCM). Sem dispositivo, o PSP recebe só vídeo.
     auto audio = std::make_shared<audio_capture_t>();
@@ -327,7 +368,7 @@ namespace r3d::psp {
       j["listening"] = st.listening;
       j["connected"] = st.client_connected;
       if (st.client_connected) {
-        j["client"] = st.client_addr;
+        j["client"] = st.client_addr.substr(0, st.client_addr.rfind(':'));  // só o IP
         j["w"] = st.w;
         j["h"] = st.h;
         j["fps"] = st.fps;
@@ -338,7 +379,6 @@ namespace r3d::psp {
         j["loss_permille"] = st.psp_loss_permille;
         j["rtt_ms"] = st.psp_rtt_ms;
         j["audio"] = st.audio;
-        j["buttons"] = st.buttons;
       }
     }
     return j;

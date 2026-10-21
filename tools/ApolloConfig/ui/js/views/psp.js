@@ -14,6 +14,9 @@ let ips = [];
 let mainPort = 47989;
 let timer = null;
 let loaded = false;
+let active = false;
+let statsUnavailable = false;
+let statsBusy = false;
 
 const LEVEL_BADGE = { off: ['', 'Desligado'], pending: ['warn', 'Reiniciar'], wait: ['ok', 'Aguardando'], live: ['live', 'Ao vivo'], warn: ['bad', 'Atenção'] };
 
@@ -44,8 +47,8 @@ function paintForm() {
     setFieldMsg(id, 'warn', v.errors[key] ? '' : v.warnings[key]);
   }
   const dirty = isPspDirty({ enabled: E.enable.checked, port: E.port.value, pin: E.pin.value, maxKbps: E.kbps.value }, saved);
-  E.save.disabled = !dirty || !v.ok;
-  E.saveRestart.disabled = !dirty || !v.ok;
+  E.save.disabled = !loaded || !dirty || !v.ok;
+  E.saveRestart.disabled = !loaded || !dirty || !v.ok;
   E.discard.hidden = !dirty;
   E.dirtyNote.hidden = !dirty;
   paintSteps(v.ok ? v.form : { port: saved.port, pin: saved.pin });
@@ -72,7 +75,7 @@ function ipLine() {
 }
 
 function paintStatus() {
-  const d = describePspState(stats, saved.enabled);
+  const d = describePspState(stats, saved.enabled, saved.port, { unavailable: statsUnavailable });
   const [kind, label] = LEVEL_BADGE[d.level] || ['', ''];
   E.badge.className = `badge ${kind}`.trim();
   E.badge.textContent = label;
@@ -94,11 +97,17 @@ function paintStatus() {
 }
 
 async function loadStats() {
+  if (statsBusy) return;  // uma leitura lenta não empilha outras
+  statsBusy = true;
   try {
     const r = await native('stats', { port: mainPort });
     stats = r && r.ok ? parsePspStats(r.body) : null;
+    statsUnavailable = !stats;  // 403 (compartilhamento desligado), servidor fora do ar ou JSON sem o campo psp
   } catch {
     stats = null;
+    statsUnavailable = true;
+  } finally {
+    statsBusy = false;
   }
   paintStatus();
 }
@@ -115,6 +124,11 @@ async function load() {
     E.pin.value = saved.pin;
     E.kbps.value = String(saved.maxKbps);
     loaded = true;
+    E.offline.textContent = 'O R3D PLAY não está respondendo; as informações abaixo podem estar desatualizadas.';
+  } else {
+    loaded = false;
+    E.offline.textContent = 'Não consegui ler a configuração do R3D PLAY; a edição está bloqueada para não gravar valores errados.';
+    E.offline.hidden = false;
   }
   try {
     const info = await native('info');
@@ -185,8 +199,8 @@ function mount(root) {
   E.port = h('input', { id: 'psp-port', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(PSP_DEFAULTS.psp_port), on: { input: paintForm } });
   E.pin = h('input', { id: 'psp-pin', type: 'text', inputmode: 'numeric', maxlength: '4', autocomplete: 'off', value: PSP_DEFAULTS.psp_pin, on: { input: paintForm } });
   E.kbps = h('input', { id: 'psp-kbps', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(PSP_DEFAULTS.psp_max_kbps), on: { input: paintForm } });
-  E.save = h('button', { class: 'btn', type: 'button', disabled: true, on: { click: () => busy(E.save, () => onSave(false)) } }, icon('save'), 'Salvar');
-  E.saveRestart = h('button', { class: 'btn primary', type: 'button', disabled: true, on: { click: () => busy(E.saveRestart, () => onSave(true)) } }, icon('restart_alt'), 'Salvar e reiniciar');
+  E.save = h('button', { class: 'btn', type: 'button', disabled: true, on: { click: () => busy(E.save, () => onSave(false)).finally(paintForm) } }, icon('save'), 'Salvar');
+  E.saveRestart = h('button', { class: 'btn primary', type: 'button', disabled: true, on: { click: () => busy(E.saveRestart, () => onSave(true)).finally(paintForm) } }, icon('restart_alt'), 'Salvar e reiniciar');
   E.discard = h('button', { class: 'btn ghost', type: 'button', hidden: true, on: { click: onDiscard } }, 'Descartar');
   E.dirtyNote = h('span', { class: 'muted-text psp-dirty', hidden: true, text: 'Alterações não salvas.' });
   const settings = h('article', { class: 'card psp-card' },
@@ -213,12 +227,15 @@ function mount(root) {
 }
 
 async function show() {
+  active = true;
   await load();
+  if (!active) return;  // saiu da aba enquanto carregava: não cria o intervalo (vazaria)
   clearInterval(timer);
   timer = setInterval(loadStats, 4000);
 }
 
 function hide() {
+  active = false;
   clearInterval(timer);
   timer = null;
 }

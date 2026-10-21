@@ -65,6 +65,12 @@ namespace r3d::psp {
         for (int i = 0; i < ADPCM_BLOCK_SAMPLES; i++) {
           float lf = i < static_cast<int>(pend_l.size()) ? pend_l[i] : 0.0f;
           float rf = i < static_cast<int>(pend_r.size()) ? pend_r[i] : 0.0f;
+          if (!std::isfinite(lf)) {  // NaN/Inf de um driver defeituoso: converter para int16 seria comportamento indefinido
+            lf = 0.0f;
+          }
+          if (!std::isfinite(rf)) {
+            rf = 0.0f;
+          }
           pk = std::max({pk, std::fabs(lf), std::fabs(rf)});
           L[i] = static_cast<std::int16_t>(std::clamp(lf, -1.0f, 1.0f) * 32767.0f);
           R[i] = static_cast<std::int16_t>(std::clamp(rf, -1.0f, 1.0f) * 32767.0f);
@@ -93,11 +99,15 @@ namespace r3d::psp {
       IAudioClient *cl = nullptr;
       IAudioCaptureClient *cap = nullptr;
       WAVEFORMATEX *wf = nullptr;
+      bool again = true, ever_ok = false;  // again: o dispositivo padrão mudou/sumiu (fone, HDMI, driver): reabre
       auto fail = [&](const std::string &m) {
         err = m;
         failed = true;
         ready = true;
+        again = ever_ok && run;
       };
+      while (again) {
+      again = false;
       do {
         if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), reinterpret_cast<void **>(&en)))) {
           fail("MMDeviceEnumerator indisponivel");
@@ -131,8 +141,14 @@ namespace r3d::psp {
           is_float = wf->wFormatTag == WAVE_FORMAT_IEEE_FLOAT;
         }
         const int ch = wf->nChannels, bits = wf->wBitsPerSample;
+        if (ch < 1 || (bits != 16 && bits != 24 && bits != 32) || (is_float && bits != 32)) {
+          fail("formato de audio do sistema nao suportado");
+          break;
+        }
         fmt = std::to_string(wf->nSamplesPerSec) + " Hz, " + std::to_string(ch) + " canais, " + (is_float ? "float" : "pcm") + std::to_string(bits);
         cl->Start();
+        ever_ok = true;
+        failed = false;
         ready = true;
 
         std::vector<float> l, r;
@@ -140,7 +156,8 @@ namespace r3d::psp {
         std::uint64_t blocks_sent = 0;
         while (run) {
           UINT32 n = 0;
-          while (SUCCEEDED(cap->GetNextPacketSize(&n)) && n > 0) {
+          HRESULT hrp = S_OK;
+          while (SUCCEEDED(hrp = cap->GetNextPacketSize(&n)) && n > 0) {
             BYTE *data = nullptr;
             UINT32 frames = 0;
             DWORD flags = 0;
@@ -172,6 +189,10 @@ namespace r3d::psp {
             cap->ReleaseBuffer(frames);
             push_input(l.data(), r.data(), static_cast<int>(frames), wf->nSamplesPerSec);
           }
+          if (FAILED(hrp)) {  // AUDCLNT_E_DEVICE_INVALIDATED etc.
+            again = run;
+            break;
+          }
           auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(clk::now() - t0).count();
           std::uint64_t should = static_cast<std::uint64_t>(elapsed / 20);
           if (pend_l.size() > 4800) {  // > 200 ms acumulados: descarta o excesso (mantém ~60 ms)
@@ -189,18 +210,30 @@ namespace r3d::psp {
       } while (false);
       if (wf) {
         CoTaskMemFree(wf);
+        wf = nullptr;
       }
       if (cap) {
         cap->Release();
+        cap = nullptr;
       }
       if (cl) {
         cl->Release();
+        cl = nullptr;
       }
       if (dev) {
         dev->Release();
+        dev = nullptr;
       }
       if (en) {
         en->Release();
+        en = nullptr;
+      }
+      pend_l.clear();
+      pend_r.clear();
+      pos = 0;
+      if (again) {
+        Sleep(1000);
+      }
       }
       CoUninitialize();
       ready = true;
