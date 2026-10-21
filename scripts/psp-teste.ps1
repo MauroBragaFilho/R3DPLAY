@@ -20,9 +20,12 @@ param(
   [int]$Seconds = 0
 )
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'build\sunshine.exe'
-if (-not (Test-Path $exe)) { throw "build\sunshine.exe nao encontrado: compile a branch psp-stream primeiro (scripts\build-windows.sh)" }
+if (Test-Path (Join-Path $PSScriptRoot 'sunshine.exe')) {   # pacote de entrega: sunshine.exe e assets\ ao lado do script
+  $root = $PSScriptRoot; $exe = Join-Path $root 'sunshine.exe'; $wd = $root
+} else {
+  $root = Split-Path -Parent $PSScriptRoot
+  $exe = Join-Path $root 'build\sunshine.exe';   if (-not (Test-Path $exe)) { throw "build\sunshine.exe nao encontrado: compile a branch psp-stream primeiro (scripts\build-windows.sh)" }
+}
 
 $dir = Join-Path $env:LOCALAPPDATA 'R3DPLAY-PSP-teste'
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -69,7 +72,6 @@ Write-Host "Servidor PSP: UDP $Port (escuta em $bind), IP(s) deste PC: $ips" -Fo
 Write-Host "PIN para digitar no PSP: $Pin" -ForegroundColor Yellow
 Write-Host "Pasta de teste: $dir   (log: sunshine.log). Ctrl+C para encerrar." -ForegroundColor Cyan
 # o exe precisa rodar a partir da pasta build (usa assets\ relativos); os arquivos criados ficam em build\config (ignorado pelo git)
-$wd = Join-Path $root 'build'
 if ($Seconds -gt 0) {
   $p = Start-Process -FilePath $exe -ArgumentList ('"' + (Join-Path $dir 'sunshine.conf') + '"') -WorkingDirectory $wd -PassThru -WindowStyle Hidden
   Start-Sleep -Seconds $Seconds
