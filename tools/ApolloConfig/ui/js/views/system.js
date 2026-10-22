@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Tela Sistema: informações, ações de manutenção, segurança (senha e sessão) e registro (log) do R3D PLAY.
 // Contrato: ui/schema/system.json (+ _serializacao.md). Regras que esta tela segue à risca:
 //  R01 POST sempre com corpo JSON (api() já manda {}); R02 quit: status 0 = sucesso e 200 vazio = falha; restart: status 0 = reiniciando;

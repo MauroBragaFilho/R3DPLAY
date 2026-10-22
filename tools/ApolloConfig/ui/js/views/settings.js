@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Tela Configurações: TODAS as opções do sunshine.conf (schemas em ui/schema), inclusive as avançadas, numa tela só.
 //   Menu lateral por categoria · busca global · Essenciais/Todas · barra de alterações · Salvar / Salvar e reiniciar.
 // A lógica fica em js/lib (schema.js = catálogo e condições, serialize.js = conversão/validação/modelo, widgets/ = listas); aqui só há DOM.

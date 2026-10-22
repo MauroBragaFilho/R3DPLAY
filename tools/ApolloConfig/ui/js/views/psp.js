@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Tela PSP: liga/desliga e ajusta a transmissão para o PSP (sistema separado do Moonlight) e mostra o estado ao vivo.
 // Chaves do sunshine.conf: psp_stream, psp_port, psp_pin, psp_max_kbps (só valem depois de reiniciar). A lógica pura fica em lib/psp.js
 // (testada em dev/tests/psp-model.test.mjs). Estado ao vivo: campo "psp" de GET /r3d/stats (native('stats')), lido a cada 4 s com a aba aberta.

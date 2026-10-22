@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;

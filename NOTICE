@@ -1,3 +1,19 @@
 ©2018 Valve Corporation. Steam and the Steam logo are trademarks and/or
 registered trademarks of Valve Corporation in the U.S. and/or other countries. All
 rights reserved.
+
+---
+
+R3D PLAY — avisos
+
+O R3D PLAY é um fork do Apollo (https://github.com/ClassicOldSong/Apollo), que por sua vez deriva do Sunshine
+(https://github.com/LizardByte/Sunshine), ambos GPL-3.0. Este fork é distribuído sob a GNU General Public License,
+versão 3 (GPL-3.0-only): texto completo em LICENSE.
+
+Copyright (C) 2026 Mauro Braga Filho, para as partes novas do fork (arquivos com o cabeçalho
+"SPDX-License-Identifier: GPL-3.0-only"): painel ApolloConfig, src/r3d_stats.*, integração com o R3D LAUNCHER.
+Os demais arquivos mantêm os avisos de copyright dos seus autores originais (Sunshine, Apollo e dependências em third-party/,
+cada uma com a sua licença).
+
+O R3D PLAY funciona com o cliente Moonlight (GPL-3.0), incluído no R3D LAUNCHER (https://github.com/MauroBragaFilho/R3DCORE).
+Não é afiliado à Valve, à NVIDIA nem à Microsoft; Steam, GeForce e Windows são marcas dos seus donos.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Tela Dispositivos: parear celulares (PIN e QR code/OTP), listar, renomear, dar permissões e opções avançadas, desconectar e desparear.
 // Contrato do servidor em ui/schema/clients.json; lógica pura (e testada) em lib/perms.js, lib/pairing.js e lib/qr.js.
 //

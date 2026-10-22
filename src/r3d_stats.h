@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 /**
  * @file src/r3d_stats.h
  * @brief R3D PLAY: telemetria do PC (CPU, RAM, GPU, discos, temperaturas e FPS da transmissão) para o launcher.

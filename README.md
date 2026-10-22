@@ -14,7 +14,7 @@ Transmita os jogos do seu PC para o celular, sem abrir navegador para configurar
 Instalação: [docs/INSTALACAO.md](docs/INSTALACAO.md). Estado dos testes: [docs/R3DPLAY-TESTES.md](docs/R3DPLAY-TESTES.md).
 Marca: [branding/](branding/) (o "R" é o mesmo do ícone do R3D LAUNCHER e do fork do RetroArch; `gerar_logo.py` e `gerar_icones_pc.py` recriam os arquivos).
 
-O projeto mantém a licença GPL-3.0 do original. O texto abaixo é o README do Apollo, mantido como referência.
+**Licença:** GNU General Public License v3 (GPL-3.0-only), a mesma do Apollo e do Sunshine dos quais este fork deriva: veja [LICENSE](LICENSE) e [NOTICE](NOTICE). O R3D LAUNCHER (cliente no celular, que inclui o Moonlight e o RetroArch) também é GPL-3.0. O texto abaixo é o README do Apollo, mantido como referência.
 
 ---
 

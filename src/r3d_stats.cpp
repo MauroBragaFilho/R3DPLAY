@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 /**
  * @file src/r3d_stats.cpp
  * @brief R3D PLAY: telemetria do PC. Windows: PDH (CPU, GPU, temperatura), DXGI (adaptadores), NVML (NVIDIA) e a

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Ponto de entrada do painel R3D PLAY: login/primeiro acesso, abas, atualização periódica e configuração inicial.
 // Cada tela é um módulo em js/views/<id>.js com export default { id, tab, title, mount(root), show(params), hide(), canLeave() }.
 import { $, $$, h, api, native, state, bus, loadApps, setOnline, toast, restartServer, waitForServer, log, sleep } from './core.js';

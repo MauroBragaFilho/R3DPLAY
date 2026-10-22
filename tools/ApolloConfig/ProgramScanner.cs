@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing.Imaging;

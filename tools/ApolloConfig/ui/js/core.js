@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Núcleo do painel R3D PLAY: ponte com o app nativo, estado, eventos, utilidades de interface e ciclo de vida do servidor.
 // Todas as telas (js/views/*.js) importam daqui. Nada neste arquivo conhece uma tela específica.
 'use strict';

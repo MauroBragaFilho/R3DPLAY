@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Tela Início: responde "está tudo pronto para jogar?" para quem não é técnico.
 // Estado do servidor, como conectar um celular (endereços IP), resumo clicável, uso do PC ao vivo e atalhos.
 // A lógica de verdade (leitura/formatação das estatísticas, estados, IPs) fica em js/lib/stats.js, que é pura e testada.

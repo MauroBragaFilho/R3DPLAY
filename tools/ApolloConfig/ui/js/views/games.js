@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Mauro Braga Filho
 // Tela Jogos: grade de capas com busca e filtro por origem, AO VIVO, iniciar/encerrar, editar, excluir, reordenar
 // (arrastar e soltar + botões de teclado), detecção de jogos e editor de aplicativo.
 // Toda regra de dados fica em js/lib/appmodel.js (puro) e js/lib/library.js (servidor); aqui só interface.
