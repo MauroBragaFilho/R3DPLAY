@@ -15,14 +15,14 @@ O mesmo instalador serve para qualquer PC com Windows 10/11 e uma GPU com codifi
    o serviço, as regras de firewall, o driver de tela virtual (SudoVDA), o driver de controle virtual (ViGEm) e a janela **R3D PLAY**.
 2. Abra o **R3D PLAY** pelo ícone da bandeja ou pelo menu Iniciar. Ele tem cinco abas: **Início** (estado e uso do PC), **Jogos**, **Dispositivos** (parear e permissões), **Config** (todas as configurações, inclusive as avançadas) e **Sistema** (ações, senha e registro). Não há mais janela separada de opções avançadas. Na primeira vez ele pede para **criar usuário e senha**.
    Ele aplica sozinho a configuração inicial (tela virtual como principal durante o jogo) e detecta os jogos da Steam, Epic, GOG e Ubisoft.
-3. No celular, abra o R3D LAUNCHER › **Config › Computador › Procurar PCs na rede e sincronizar**. Os jogos do PC aparecem na coleção **PC**.
-4. Primeiro jogo: R3D LAUNCHER › Config › **Parear / gerenciar PCs (Moonlight)** › toque no PC › digite o PIN de 4 números no R3D PLAY (aba Início).
+3. No celular, abra o R3D LAUNCHER › **Config › R3D STREAM › Computadores › Procurar PCs na rede e sincronizar**. Os jogos do PC aparecem na coleção **PC**.
+4. Primeiro jogo: R3D LAUNCHER › Config › R3D STREAM › Computadores › **Parear / gerenciar PCs (R3D STREAM)** › toque no PC › digite o PIN de 4 números no R3D PLAY (aba Início).
 
 ## 3. Vários PCs (notebook + desktop)
 
 - Instale o R3D PLAY em cada PC e repita o passo 3 no celular: o launcher junta os jogos de todos os PCs.
   Se o mesmo jogo existir em dois PCs, o título mostra `Jogo · NOME-DO-PC`.
-- O pareamento do Moonlight é feito uma vez por PC.
+- O pareamento do R3D STREAM (o cliente de streaming do launcher, baseado no Moonlight) é feito uma vez por PC.
 - Em **Sistema › PC** do celular, toque de novo no botão do PC para alternar entre eles.
 - Para um PC fora da rede local (ex.: pela Tailscale), use **Adicionar PC por este endereço**.
 
