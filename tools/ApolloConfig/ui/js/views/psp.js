@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Mauro Braga Filho
-// Tela PSP: liga/desliga e ajusta a transmissão para o PSP (sistema separado do Moonlight) e mostra o estado ao vivo.
+// Tela PSP: liga/desliga e ajusta a transmissão para o PSP (sistema separado do R3D STREAM) e mostra o estado ao vivo.
 // Chaves do sunshine.conf: psp_stream, psp_port, psp_pin, psp_max_kbps (só valem depois de reiniciar). A lógica pura fica em lib/psp.js
 // (testada em dev/tests/psp-model.test.mjs). Estado ao vivo: campo "psp" de GET /r3d/stats (native('stats')), lido a cada 4 s com a aba aberta.
 import { h, icon, native, state, bus, toast, confirmDlg, busy, restartServer } from '../core.js';
@@ -210,7 +210,7 @@ function mount(root) {
     h('div', { class: 'psp-switch-row' },
       h('label', { class: 'switch' }, E.enable, h('span', { class: 'track' })),
       h('div', {}, h('strong', { text: 'Ativar a transmissão para o PSP' }),
-        h('p', { class: 'f-help', text: 'Desligada por padrão. É um sistema separado do Moonlight: usa outra porta (UDP) e não muda nada do que já funciona no celular.' }))),
+        h('p', { class: 'f-help', text: 'Desligada por padrão. É um sistema separado do R3D STREAM: usa outra porta (UDP) e não muda nada do que já funciona no celular.' }))),
     field({ id: 'psp-port', label: 'Porta (UDP)', input: E.port, help: 'Padrão 48100. Precisa estar liberada no firewall do Windows (o instalador cria a regra para a porta padrão).' }),
     field({ id: 'psp-pin', label: 'PIN do PSP', input: E.pin, help: '4 números que o PSP digita ao conectar. 0000 = não exigir PIN.' }),
     field({ id: 'psp-kbps', label: 'Limite de qualidade (kbps)', input: E.kbps, help: 'Teto de dados por segundo. O Wi-Fi do PSP raramente passa de 3000 a 5000 kbps; o padrão é 3000.' }),
@@ -221,7 +221,7 @@ function mount(root) {
   const how = h('article', { class: 'card psp-card' },
     h('div', { class: 'card-head' }, icon('wifi'), h('h3', { text: 'Como conectar o PSP' })),
     E.steps,
-    h('p', { class: 'f-help', text: 'Somente rede de casa: o PIN e o vídeo não são criptografados. Para jogar de fora, use o celular com o Moonlight.' }));
+    h('p', { class: 'f-help', text: 'Somente rede de casa: o PIN e o vídeo não são criptografados. Para jogar de fora, use o celular com o R3D STREAM.' }));
 
   root.append(E.offline, h('div', { class: 'psp-cols' }, h('div', { class: 'psp-col' }, E.statusCard, how), h('div', { class: 'psp-col' }, settings)));
   paintForm();

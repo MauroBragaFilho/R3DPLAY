@@ -1,5 +1,5 @@
 // Lógica pura da aba PSP (sem DOM e sem rede): lê o campo "psp" do JSON de GET /r3d/stats, valida o formulário e decide o texto de estado.
-// A transmissão para o PSP é um sistema separado do Moonlight (UDP, porta própria, desligado por padrão). Chaves do sunshine.conf:
+// A transmissão para o PSP é um sistema separado do R3D STREAM (Moonlight) (UDP, porta própria, desligado por padrão). Chaves do sunshine.conf:
 // psp_stream (enabled/disabled), psp_port (1024-65535, padrão 48100), psp_pin (4 dígitos, "0000" = qualquer), psp_max_kbps (300-6000, padrão 3000).
 // Todas só valem depois de reiniciar o R3D PLAY. Testado em dev/tests/psp-model.test.mjs.
 'use strict';
@@ -58,7 +58,7 @@ export function validatePspForm(input, { mainPort = 47989 } = {}) {
     // duas faixas separadas (a do Moonlight padrão e a derivada da porta HTTP configurada); NÃO o casco entre elas
     const ranges = [MOONLIGHT_PORT_RANGE, [mainPort - 5, mainPort + 21]];
     const hit = ranges.find(([lo, hi]) => port >= lo && port <= hi);
-    if (hit) errors.port = `A porta ${port} é usada pelo Moonlight (faixa ${hit[0]}-${hit[1]}). Use outra, como 48100.`;
+    if (hit) errors.port = `A porta ${port} é usada pelo R3D STREAM (faixa ${hit[0]}-${hit[1]}). Use outra, como 48100.`;
   }
 
   if (!/^\d{4}$/.test(pin)) errors.pin = 'O PIN tem exatamente 4 números (use 0000 para não exigir PIN).';
