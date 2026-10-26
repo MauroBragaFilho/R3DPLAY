@@ -441,10 +441,23 @@ namespace input {
     }
   }
 
+  /**
+   * @brief R3D: o cursor desenhado no vídeo segue a última entrada usada.
+   *        Mouse/touchpad do celular mostram o cursor; o controle (virtual ou físico) esconde.
+   */
+  inline void cursor_follows_input(bool from_gamepad) {
+    if (display_cursor == from_gamepad) {
+      BOOST_LOG(debug) << "Cursor no vídeo: "sv << (from_gamepad ? "escondido (controle)"sv : "visível (mouse)"sv);
+    }
+    display_cursor = !from_gamepad;
+  }
+
   void passthrough(std::shared_ptr<input_t> &input, PNV_REL_MOUSE_MOVE_PACKET packet) {
     if (!config::input.mouse) {
       return;
     }
+
+    cursor_follows_input(false);
 
     input->mouse_left_button_timeout = DISABLE_LEFT_BUTTON_DELAY;
     platf::move_mouse(platf_input, util::endian::big(packet->deltaX), util::endian::big(packet->deltaY));
@@ -521,6 +534,8 @@ namespace input {
       return;
     }
 
+    cursor_follows_input(false);
+
     if (input->mouse_left_button_timeout == DISABLE_LEFT_BUTTON_DELAY) {
       input->mouse_left_button_timeout = ENABLE_LEFT_BUTTON_DELAY;
     }
@@ -559,6 +574,8 @@ namespace input {
     if (!config::input.mouse) {
       return;
     }
+
+    cursor_follows_input(false);
 
     auto release = util::endian::little(packet->header.magic) == MOUSE_BUTTON_UP_EVENT_MAGIC_GEN5;
     auto button = util::endian::big(packet->button);
@@ -1081,6 +1098,19 @@ namespace input {
   void passthrough(std::shared_ptr<input_t> &input, PNV_MULTI_CONTROLLER_PACKET packet) {
     if (!config::input.controller) {
       return;
+    }
+
+    // R3D: só conta como "usando o controle" se houver algo apertado ou um analógico fora da zona morta
+    // (analógico com folga manda pacotes sem o jogador estar usando o controle).
+    {
+      auto stick_active = [](short v) { return std::abs((int) util::endian::little(v)) > 12000; };
+      if (util::endian::little(packet->buttonFlags) != 0 || util::endian::little(packet->buttonFlags2) != 0 ||
+          packet->leftTrigger > 40 || packet->rightTrigger > 40 ||
+          stick_active(packet->leftStickX) || stick_active(packet->leftStickY) ||
+          stick_active(packet->rightStickX) || stick_active(packet->rightStickY)) {
+        BOOST_LOG(debug) << "gamepad ativo: btn="sv << packet->buttonFlags << " lt="sv << (int) packet->leftTrigger << " rt="sv << (int) packet->rightTrigger << " lx="sv << packet->leftStickX << " ly="sv << packet->leftStickY << " rx="sv << packet->rightStickX << " ry="sv << packet->rightStickY;
+        cursor_follows_input(true);
+      }
     }
 
     if (packet->controllerNumber < 0 || packet->controllerNumber >= input->gamepads.size()) {

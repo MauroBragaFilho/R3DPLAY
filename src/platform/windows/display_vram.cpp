@@ -1147,6 +1147,39 @@ namespace platf::dxgi {
     return true;
   }
 
+  /**
+   * @brief R3D: depois de um movimento de mouse injetado a duplicação de desktop (DXGI) passa a marcar o cursor como
+   *        invisível e entrega a posição zerada (o cursor sumia ou ficava preso no canto do vídeo), embora o Windows
+   *        continue mostrando o cursor. Pergunta direto ao sistema onde ele está.
+   * @param origin_x,origin_y Canto superior esquerdo da saída capturada, em coordenadas da área de trabalho virtual.
+   * @param x,y Recebem a posição do canto superior esquerdo da imagem do cursor, relativa à saída.
+   * @return true se o cursor está sendo mostrado.
+   */
+  static bool r3d_system_cursor_position(int origin_x, int origin_y, LONG &x, LONG &y) {
+    CURSORINFO ci {};
+    ci.cbSize = sizeof(ci);
+    if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING) || (ci.flags & CURSOR_SUPPRESSED)) {
+      return false;
+    }
+
+    LONG hot_x = 0, hot_y = 0;
+    ICONINFO ii {};
+    if (ci.hCursor && GetIconInfo(ci.hCursor, &ii)) {
+      hot_x = (LONG) ii.xHotspot;
+      hot_y = (LONG) ii.yHotspot;
+      if (ii.hbmMask) {
+        DeleteObject(ii.hbmMask);
+      }
+      if (ii.hbmColor) {
+        DeleteObject(ii.hbmColor);
+      }
+    }
+
+    x = ci.ptScreenPos.x - origin_x - hot_x;
+    y = ci.ptScreenPos.y - origin_y - hot_y;
+    return true;
+  }
+
   capture_e display_ddup_vram_t::snapshot(const pull_free_image_cb_t &pull_free_image_cb, std::shared_ptr<platf::img_t> &img_out, std::chrono::milliseconds timeout, bool cursor_visible) {
     HRESULT status;
     DXGI_OUTDUPL_FRAME_INFO frame_info;
@@ -1196,13 +1229,19 @@ namespace platf::dxgi {
     }
 
     if (frame_info.LastMouseUpdateTime.QuadPart) {
-      cursor_alpha.set_pos(frame_info.PointerPosition.Position.x, frame_info.PointerPosition.Position.y, width, height, display_rotation, frame_info.PointerPosition.Visible);
+      bool pointer_visible = frame_info.PointerPosition.Visible;
+      LONG pointer_x = frame_info.PointerPosition.Position.x;
+      LONG pointer_y = frame_info.PointerPosition.Position.y;
+      if (!pointer_visible && cursor_visible) {
+        pointer_visible = r3d_system_cursor_position(offset_x + GetSystemMetrics(SM_XVIRTUALSCREEN), offset_y + GetSystemMetrics(SM_YVIRTUALSCREEN), pointer_x, pointer_y);
+      }
 
-      cursor_xor.set_pos(frame_info.PointerPosition.Position.x, frame_info.PointerPosition.Position.y, width, height, display_rotation, frame_info.PointerPosition.Visible);
+      cursor_alpha.set_pos(pointer_x, pointer_y, width, height, display_rotation, pointer_visible);
+
+      cursor_xor.set_pos(pointer_x, pointer_y, width, height, display_rotation, pointer_visible);
     }
 
     const bool blend_mouse_cursor_flag = (cursor_alpha.visible || cursor_xor.visible) && cursor_visible;
-
     texture2d_t src {};
     if (frame_update_flag) {
       // Get the texture object from this frame
