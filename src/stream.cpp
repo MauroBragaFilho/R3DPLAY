@@ -1872,9 +1872,19 @@ namespace stream {
     while (current_time - start_time < config::stream.ping_timeout) {
       auto delta_time = current_time - start_time;
 
-      auto msg_opt = messages->pop(config::stream.ping_timeout - delta_time);
+      // R3D: espera em fatias curtas. Se o cliente desistir (sessão em encerramento), não segura a thread até o
+      // timeout inteiro: o join() da sessão tem um vigia de 10 s e o timeout de ping também é de 10 s, então um
+      // cliente que conecta e some derrubava o servidor inteiro ("Hang detected").
+      auto remaining = std::chrono::duration_cast<std::chrono::nanoseconds>(config::stream.ping_timeout - delta_time);
+      auto msg_opt = messages->pop(std::min<std::chrono::nanoseconds>(remaining, 250ms));
       if (!msg_opt) {
-        break;
+        auto st = session->state.load(std::memory_order_acquire);
+        if (st == session::state_e::STOPPING || st == session::state_e::STOPPED) {
+          BOOST_LOG(info) << "Ping wait cancelled: session is ending"sv;
+          return -1;
+        }
+        current_time = std::chrono::steady_clock::now();
+        continue;
       }
 
       TUPLE_2D_REF(recv_peer, msg, *msg_opt);
@@ -2027,11 +2037,12 @@ namespace stream {
       // GPU scheduling enabled. If this happens, we will terminate ourselves and the service can restart.
       // The alternative is that Sunshine can never start another session until it's manually restarted.
       auto task = []() {
-        BOOST_LOG(fatal) << "Hang detected! Session failed to terminate in 10 seconds."sv;
+        BOOST_LOG(fatal) << "Hang detected! Session failed to terminate in 30 seconds."sv;
         logging::log_flush();
         lifetime::debug_trap();
       };
-      auto force_kill = task_pool.pushDelayed(task, 10s).task_id;
+      // R3D: 30 s (era 10 s). Fechar um jogo lento ou um cliente que some não pode derrubar o servidor.
+      auto force_kill = task_pool.pushDelayed(task, 30s).task_id;
       auto fg = util::fail_guard([&force_kill]() {
         // Cancel the kill task if we manage to return from this function
         task_pool.cancel(force_kill);
